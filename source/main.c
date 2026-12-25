@@ -4,7 +4,9 @@
 #include "link.h"
 
 /* ================= settings and channels ================= */
-enum { S_SQL, S_STEP, S_DUAL, S_THEME, S_LIGHT, S_BEEP, S_TOT, S_BUSY, S_SK1, S_SK2, S_SHOW, S_TAIL, S_MIC, S_ROGER, S_SAVER, S_BRIGHT, S_DIM, S_LAMP, S_WX, S_MENU, S_N };
+enum { S_SQL, S_STEP, S_DUAL, S_THEME, S_LIGHT, S_BEEP, S_TOT, S_BUSY, S_SK1, S_SK2, S_SHOW, S_TAIL, S_MIC, S_ROGER, S_SAVER, S_BRIGHT, S_DIM, S_LAMP, S_WX, S_MENU, S_UD, S_KNOB, S_N };
+enum { H_0, H_S1 = 10, H_S2, H_STAR, H_AB, H_MODE, H_HELD, H_PSTAR = H_HELD, H_PAB, H_N };	/* buttons: held down, then two that are pressed */
+#define NACT 18
 typedef struct {	/* 24 bytes; frequencies in 10 Hz */
 	u32 rx, tx;
 	u16 rxt, txt;	/* 0xFFFF none, up to 2541 CTCSS in 0.1 Hz, then DCS */
@@ -18,8 +20,10 @@ typedef struct {
 	u8 mr[2], side, fresh, wx, spare;	/* channel mode, selected side, first start, weather channel */
 	Chan vfo[2];
 	char dtmf[18];
+	u8 k[18];	/* what the buttons do; v0.3 has its checksum here */
 	u16 sum;
 } Set;
+#define OLDSET offsetof(Set, k)
 typedef struct { u32 magic; u16 seq; u8 v[16], mr[2], ch[2], side, spare; Chan vfo[2]; u16 sum; } Set1;	/* v0.1 */
 static Set set;
 static Chan cur[2];
@@ -33,7 +37,8 @@ static u32 setDirty;
 static struct { u8 sec[4096]; } big __attribute__((aligned(4)));	/* one flash sector */
 
 static const u32 steps[] = { 250, 500, 625, 833, 1000, 1250, 2500, 5000, 10000, 100000 };	/* 10 Hz */
-static const u8 limits[S_N] = { 9, 9, 1, 11, 6, 1, 6, 1, 14, 14, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4 };
+static const u8 limits[S_N] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1 };
+static const u8 keyDef[H_N] = { 9, 2, 3, 10, 5, 1, 11, 8, 7, 12, 1, 1, 13, 0, 14, 2, 6 };
 
 static u16 sum16(const u8 *p, u32 n) { u16 s = 0x5AA5; while (n--) s = (u16)(s << 1 | s >> 15) + *p++; return s; }
 static u32 bcd(const u8 *p)
@@ -127,14 +132,19 @@ static void setLoad(void)
 	bool ok = false;
 	for (int i = 0; i < 2; i++) {
 		sfRead(SETA + i * 0x1000, &t, sizeof t);
-		if (t.magic == 0x4D4B3736 && t.sum == sum16((u8 *)&t, offsetof(Set, sum)) && (!ok || (int16_t)(t.seq - set.seq) > 0)) { set = t; ok = true; }
+		if (t.magic == 0x4D4B3736 && (t.k[0] | t.k[1] << 8) == sum16((u8 *)&t, OLDSET)) {	/* v0.2 and v0.3: no buttons yet */
+			memcpy(t.k, keyDef, H_N);
+			t.v[S_UD] = t.v[S_KNOB] = 0;
+			setDirty = 1;
+		} else if (t.magic != 0x4D4B3738 || t.sum != sum16((u8 *)&t, offsetof(Set, sum))) continue;
+		if ((!ok || (int16_t)(t.seq - set.seq) > 0)) { set = t; ok = true; }
 	}
 	if (!ok) {
-		static const u8 def[S_N] = { 3, 5, 1, 0, 3, 1, 4, 0, 1, 2, 0, 1, 2, 0, 1, 4, 1, 1, 0, 2 };
+		static const u8 def[S_N] = { 3, 5, 1, 0, 3, 1, 4, 0, 1, 2, 0, 1, 2, 0, 1, 4, 1, 1, 0, 2, 0, 0 };
 		Set1 o;
 		memset(&set, 0, sizeof set);
-		set.magic = 0x4D4B3736;
 		memcpy(set.v, def, S_N);
+		memcpy(set.k, keyDef, H_N);
 		set.vfo[0] = (Chan){ 14652000, 14652000, 0xFFFF, 0xFFFF, 1, 0, 0, 1, 0, { 0 } };
 		set.vfo[1] = (Chan){ 44600000, 44600000, 0xFFFF, 0xFFFF, 1, 0, 0, 1, 0, { 0 } };
 		set.fresh = 1;	/* new: begin with the first channels */
@@ -146,10 +156,12 @@ static void setLoad(void)
 			for (int s = 0; s < 2; s++) { set.mr[s] = o.mr[s]; set.ch[s] = o.ch[s] + s * 250; set.vfo[s] = o.vfo[s]; }
 		}
 	}
+	set.magic = 0x4D4B3738;
 	if (!ok) setDirty = 1;
 	set.dtmf[16] = 0;
 	if (set.wx > 6) set.wx = 0;
 	for (int i = 0; i < S_N; i++) if (set.v[i] > limits[i]) set.v[i] = 0;
+	for (int i = 0; i < H_N; i++) if (set.k[i] >= NACT || set.k[i] == 4) set.k[i] = keyDef[i];
 	for (int s = 0; s < 2; s++) {
 		set.mr[s] &= 1;
 		if (set.ch[s] >= chCount) set.ch[s] = 0;
@@ -930,12 +942,15 @@ static void specKey(int k)
 
 /* ================= menu ================= */
 enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_SAVE, M_NAME, M_DEL, M_SCAN, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
-	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_BEEP, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UPD, M_ABOUT, M_N };
+	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_BEEP, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_KEY, M_UPD = M_KEY + H_N, M_ABOUT, M_N };
 static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Save to channel", "Channel name",
 	"Delete channel", "In scan", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
-	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Key beep", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Update mode", "About" };
+	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Key beep", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob",
+	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold *", "Hold A/B", "Hold MODE",
+	"Press *", "Press A/B", "Update mode", "About" };
 static const u8 mSet[M_N] = { S_SQL + 1, S_STEP + 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, S_DUAL + 1, S_WX + 1, S_BUSY + 1, S_TAIL + 1, S_TOT + 1, S_MIC + 1, S_ROGER + 1,
-	S_THEME + 1, S_BRIGHT + 1, S_LIGHT + 1, S_DIM + 1, S_LAMP + 1, S_BEEP + 1, S_MENU + 1, S_SAVER + 1, S_SHOW + 1, S_SK1 + 1, S_SK2 + 1, 0, 0 };
+	S_THEME + 1, S_BRIGHT + 1, S_LIGHT + 1, S_DIM + 1, S_LAMP + 1, S_BEEP + 1, S_MENU + 1, S_SAVER + 1, S_SHOW + 1, S_SK1 + 1, S_SK2 + 1, S_UD + 1, S_KNOB + 1 };
+#define ISKEY(i) ((i) >= M_KEY && (i) < M_UPD)
 static bool menuOn, editing;
 static u8 mi;
 static s32 mv, mvWas, md;	/* value being changed; number being typed */
@@ -969,7 +984,7 @@ static s32 mMax(int i)
 	case M_SAVE: return chCount - 1;
 	case M_DEL: case M_UPD: return 1;
 	case M_ABOUT: case M_NAME: return 0;
-	default: return limits[mSet[i] - 1];
+	default: return ISKEY(i) ? NACT - 1 : limits[mSet[i] - 1];
 	}
 }
 static s32 mGet(int i)
@@ -985,11 +1000,11 @@ static s32 mGet(int i)
 	case M_SHIFT: for (int j = 1; j < 3; j++) { if (k->tx == k->rx + shifts[j]) return j * 2 - 1; if (k->tx + shifts[j] == k->rx) return j * 2; } return 0;
 	case M_SAVE: { s32 n = set.mr[set.side] ? -1 : chFree(); return n < 0 ? set.ch[set.side] : n; }	/* a VFO goes to the first free one */
 	case M_DEL: case M_UPD: case M_ABOUT: case M_NAME: return 0;
-	default: return set.v[mSet[i] - 1];
+	default: return ISKEY(i) ? set.k[i - M_KEY] : set.v[mSet[i] - 1];
 	}
 }
 static const char *const keyActs[] = { "Nothing", "Monitor", "Scan", "Spectrum", "PTT on side B", "Power", "Side A/B", "Next theme", "Night Red",
-	"Channel list", "Copy frequency", "Last heard", "Weather", "Listen on input", "DTMF code" };
+	"Channel list", "Copy frequency", "Last heard", "Weather", "Listen on input", "DTMF code", "Lock keys", "Channels / VFO", "Key list" };
 static void mText(char *p, int i, s32 v)
 {
 	static const char *const light[] = { "Always", "5 s", "10 s", "20 s", "30 s", "60 s", "Off" };
@@ -998,6 +1013,7 @@ static void mText(char *p, int i, s32 v)
 	static const char *const mt[] = { "Never", "10 s", "20 s", "30 s", "60 s" };
 	static const char *const dm[] = { "Black", "Very dim", "Dim", "Less dim" };
 	const char *s = 0;
+	if (ISKEY(i)) { str(p, keyActs[v]); return; }
 	switch (i) {
 	case M_SQL: p = num(p, v, 1); if (!v) str(p, " (open)"); return;
 	case M_STEP: { u32 x = steps[v]; p = num(p, x / 100, 1); *p++ = '.'; p = num(p, x % 100, 2); str(p, " kHz"); return; }
@@ -1018,6 +1034,8 @@ static void mText(char *p, int i, s32 v)
 	case M_TOT: s = tot[v]; break;
 	case M_SHOW: s = v ? "Number only" : "Name"; break;
 	case M_SK1: case M_SK2: s = keyActs[v]; break;
+	case M_UD: s = v ? "Swapped" : "Normal"; break;
+	case M_KNOB: s = v ? "Reversed" : "Normal"; break;
 	case M_ABOUT: s = "MIKA v" VERSION; break;
 	default: s = v ? "On" : "Off";
 	}
@@ -1052,7 +1070,7 @@ static void mPut(int i, s32 v)
 	case M_DEL: if (v && set.mr[s]) { chErase(set.ch[s]); set.mr[s] = 0; loadSide(0); loadSide(1); touchSet(); applySide(); say("Deleted"); } return;
 	case M_UPD: if (v) loader(); return;
 	case M_ABOUT: return;
-	default: set.v[mSet[i] - 1] = v; touchSet(); theme(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_MIC) rfMic(); if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
+	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } set.v[mSet[i] - 1] = v; touchSet(); theme(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_MIC) rfMic(); if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
 	}
 	reverse = false;
 	if (set.mr[s]) { chWrite(set.ch[s], k, name[s]); if (set.mr[!s] && set.ch[!s] == set.ch[s]) cur[!s] = *k; } else set.vfo[s] = *k;
@@ -1086,7 +1104,7 @@ static void menuKey(int k)
 	int d = k == KUP ? 1 : k == KDOWN ? -1 : 0;
 	if (editing) {
 		s32 m = mMax(mi) + 1;
-		if (d) { mv = (mv + d + m) % m; mdN = 0; if (mi == M_THEME) { set.v[S_THEME] = mv; theme(); } if (mi == M_BRIGHT) { set.v[S_BRIGHT] = mv; lightSet(); } }
+		if (d) { mv = (mv + d + m) % m; if (ISKEY(mi) && mv == 4) mv += d; mdN = 0; if (mi == M_THEME) { set.v[S_THEME] = mv; theme(); } if (mi == M_BRIGHT) { set.v[S_BRIGHT] = mv; lightSet(); } }
 		else if (k <= K9 && mi == M_SAVE) { md = mdN ? md * 10 + k : k; mdN = (mdN + 1) % 3; if (md >= 1 && md <= chCount) mv = md - 1; }
 		else if (k == KMENU) { editing = false; menuOn = mi != M_SAVE && mi != M_DEL; mPut(mi, mv); }
 		else if (k == KEXIT) { editing = false; if (mi == M_THEME || mi == M_BRIGHT) { set.v[mSet[mi] - 1] = mvWas; theme(); lightSet(); } }
@@ -1151,10 +1169,8 @@ static void leavePage(bool tune)
 }
 static void openPage(int p);
 
-static const struct { char key[3], name[16]; } quick[] = { { "0", "Channel list" }, { "1", "Scan" }, { "2", "Spectrum" }, { "3", "Copy frequency" },
-	{ "4", "Power" }, { "5", "Monitor" }, { "6", "Last heard" }, { "7", "Night Red" }, { "8", "Next theme" }, { "9", "Weather" }, { "*", "Listen on input" }, { "M", "DTMF code" }, { "#", "Lock keys" } };
-#define NQUICK 13
-static const u8 quickAct[NQUICK] = { 9, 2, 3, 10, 5, 1, 11, 8, 7, 12, 13, 14, 15 };
+#define NQUICK H_HELD
+static const char *const hName[] = { "Side 1", "Side 2", "*", "A/B", "MODE" };
 
 static s32 listStep(s32 n, int d)	/* the next used channel, or -1 */
 {
@@ -1295,8 +1311,9 @@ static void drawPage(void)
 		head("HOLD A KEY FOR", "");
 		for (int i = 0; i < 7; i++) {
 			int n = (li < 3 ? 0 : li > NQUICK - 4 ? NQUICK - 7 : li - 3) + i;
-			str(b, quick[n].name);
-			row(i, n == li, b, quick[n].key[0] == 'M' ? "MODE" : quick[n].key);
+			str(b, keyActs[set.k[n]]);
+			if (n < 10) num(c, n, 1); else str(c, hName[n - 10]);
+			row(i, n == li, b, c);
 		}
 		foot("MENU start   MODE back");
 		break;
@@ -1482,8 +1499,7 @@ static void pageKey(int k)
 	case P_QUICK:
 		if (d) li = (li + NQUICK - d) % NQUICK;
 		else if (k == KMENU || k <= K9) {
-			int a = 0;
-			if (k == KMENU) a = quickAct[li]; else for (int i = 0; i < NQUICK; i++) if (quick[i].key[0] == '0' + k) a = quickAct[i];
+			int a = set.k[k == KMENU ? li : k];
 			leavePage(true);
 			actKey(a);
 		}
@@ -1603,6 +1619,7 @@ static bool scanNext(int d)
 	return false;
 }
 static void stepKey(int d) { scanning = reverse = false; scanNext(d); touchSet(); applySide(); }
+static void onKey(int k, bool longPress);
 static void actKey(int a)
 {
 	int s = set.side;
@@ -1626,6 +1643,8 @@ static void actKey(int a)
 		reverse = !reverse; scanning = false; applySide(); break;
 	case 14: openPage(P_DTMF); break;
 	case 15: locked = true; say("Keys locked"); break;
+	case 16: onKey(KEXIT, false); return;
+	case 17: openPage(P_QUICK); return;
 	}
 	redraw = true;
 }
@@ -1665,12 +1684,12 @@ static void onKey(int k, bool longPress)
 	if (menuOn) { if (!longPress) menuKey(k); return; }
 	if (page) { if (!longPress) pageKey(k); return; }
 	if (longPress) {
-		static const u8 a[10] = { 9, 2, 3, 10, 5, 1, 11, 8, 7, 12 };
-		if (k <= K9) actKey(a[k]);
+		if (k <= K9) actKey(set.k[k]);
 		else if (k == KMENU) openPage(P_QUICK);
-		else if (k == KEXIT) actKey(14);
-		else if (k == KSTAR) actKey(13);
-		else if (k == KS1 || k == KS2) actKey(1);
+		else if (k == KEXIT) actKey(set.k[H_MODE]);
+		else if (k == KSTAR) actKey(set.k[H_STAR]);
+		else if (k == KAB) actKey(set.k[H_AB]);
+		else if (k == KS1 || k == KS2) actKey(set.k[k == KS1 ? H_S1 : H_S2]);
 		return;
 	}
 	if (k <= K9) { digit(k); return; }
@@ -1679,8 +1698,8 @@ static void onKey(int k, bool longPress)
 	case KUP: stepKey(1); break;
 	case KDOWN: stepKey(-1); break;
 	case KMENU: scanStop(); menuOn = true; editing = reverse = false; redraw = true; break;
-	case KAB: actKey(6); break;
-	case KSTAR: actKey(2); break;
+	case KAB: actKey(set.k[H_PAB]); break;
+	case KSTAR: actKey(set.k[H_PSTAR]); break;
 	case KS1: actKey(set.v[S_SK1]); break;
 	case KS2: actKey(set.v[S_SK2]); break;
 	case KEXIT:
@@ -1699,6 +1718,7 @@ static void keys(void)
 	static bool done = true;
 	while (rd != keyW) {
 		u8 k = keyQ[rd++ & 15];
+		if (set.v[S_UD] && (k == KUP || k == KDOWN)) k = KUP + KDOWN - k;
 		bool pttB = k >= KS1 && k <= KS2 && set.v[k == KS1 ? S_SK1 : S_SK2] == 4;
 		if (txOn) txEnd();
 		if (down < KPTT && !done) { light(); beep(1000, 25); onKey(down, false); }
@@ -1740,6 +1760,7 @@ static void knob(void)	/* channel knob: two contacts */
 	int d = sum >= 2 ? 1 : sum <= -2 ? -1 : 0;
 	sum = 0;
 	if (!d || locked || txOn) return;
+	if (set.v[S_KNOB]) d = -d;
 	light();
 	if (menuOn) menuKey(d > 0 ? KUP : KDOWN); else if (specOn) specKey(d > 0 ? KUP : KDOWN); else if (page) pageKey(d > 0 ? KUP : KDOWN); else stepKey(d);
 }

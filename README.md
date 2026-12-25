@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v0.3 for the Radtel RT-752
+# MIKA v0.4 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,11 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v0.4
+You choose what the buttons do: press and hold of the side keys, * and A/B, and hold of MODE and 0 to 9. UP and DOWN can be
+swapped and the knob reversed. On the radio in the menu from 29 on, or on the Buttons page of KITSUNE CPS 2.5, which also has
+all the other settings now. Settings and channels from v0.3 stay.
 
 ## Repaired in v0.3
 v0.1 and v0.2 left the screen dark and the vibration motor on. The display commands got out of step on the real chip, and the
@@ -42,7 +47,7 @@ Vibration, voice prompts, recording, VOX, FM broadcast. There is no scrambler: i
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v0.3**. No keys to hold.
+full backup, then choose **Install MIKA v0.4**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.
@@ -50,6 +55,8 @@ the update mode. It is never overwritten, so an update can always be repeated.
 **Going back:** in the same place, choose **Install another .bin** and take your full backup.
 
 ## Keys
+These are the standard ones. What is held on a digit, MODE, * or a side key, and pressed on *, A/B or a side key, can be changed.
+
 | Key | | Held down | |
 |---|---|---|---|
 | UP, DOWN, knob | Channel or frequency | 0 | Channel list |
