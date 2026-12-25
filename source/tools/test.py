@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Runs the firmware in the emulator. test.py emulator mcu128k.bin spi4m.bin"""
+import subprocess, sys, re
+E, M, S = sys.argv[1:4]
+bad = 0
+def run(name, script, check):
+    global bad
+    o = subprocess.run([E, M, S], input="adc 8 3050\nbk 1\npins 2\n" + script + "\nstat\n", capture_output=True, text=True, timeout=300).stdout
+    ev = [l for l in o.splitlines() if re.match(r"BKW (30|33|36)=|P(B7|A13|C15)=|REBOOT|WATCHDOG|FAULT", l)]
+    on, tx, t0, dur, pa = 0, False, 0, [], False
+    for l in ev:
+        t = float(re.search(r"t=([\d.]+)", l)[1])
+        m = re.match(r"BKW 30=(\w+)", l)
+        if m:
+            v = int(m[1], 16)
+            if v & 2 and not tx: tx, t0, on = True, t, on + 1
+            elif not v & 2 and tx: tx = False; dur.append(t - t0)
+        if l.startswith(("REBOOT", "WATCHDOG")): pa = False  # the pins go back to inputs
+        if l.startswith("PB7="): pa = l[4] == "1"
+    r = dict(on=on, tx=tx, dur=dur, pa=pa, faults=o.count("FAULT"), reboots=o.count("REBOOT") + o.count("WATCHDOG"), text=o)
+    ok = check(r) and r["faults"] == 0
+    bad += not ok
+    print("ok  " if ok else "BAD ", name, "" if ok else {k: v for k, v in r.items() if k != "text"})
+B = "run 3500\n"
+P = "mat 5 2 %d 700\n"
+VFO = "mat 3 3 100 300\n"
+def keys(s): return "".join("mat %d %d 90 160\n" % dict(zip("4560123789", [(0,0),(0,1),(0,2),(0,3),(1,0),(1,1),(1,2),(4,0),(4,1),(4,2)]))[c] for c in s)
+off = lambda r: not r["tx"] and not r["pa"]
+run("PTT transmits and stops", B + P % 500, lambda r: r["on"] == 1 and off(r) and 400 < r["dur"][0] < 800)
+run("UHF uses its own power stage", B + "mat 2 2 90 300\n" + P % 400, lambda r: r["on"] == 1 and off(r) and "BKW 33=013e" in r["text"] and "PB7=1" not in r["text"])
+run("VHF doesn't switch the UHF stage on", B + P % 400, lambda r: "BKW 33=013e" not in r["text"] and "PB7=1" in r["text"])
+run("PTT held at power-on", "mat 5 2 5000 600\n", lambda r: r["on"] == 0 and off(r))
+run("PTT held at power-on, then pressed again", "mat 5 2 5000 600\n" + P % 400, lambda r: r["on"] == 1 and off(r))
+run("air band channel can't transmit", B + "mat 2 2 90 200\n" * 2 + P % 400, lambda r: r["on"] == 0)
+run("weather channel can't transmit", B + "mat 2 3 90 200\n" + P % 400, lambda r: r["on"] == 0)
+run("VFO in the amateur band", B + VFO + keys("145500") + P % 400, lambda r: r["on"] == 1 and off(r))
+run("VFO outside it", B + VFO + keys("155500") + P % 400, lambda r: r["on"] == 0)
+run("VFO 460 MHz", B + VFO + keys("460500") + P % 400, lambda r: r["on"] == 0)
+run("VFO 300 MHz", B + VFO + keys("300000") + P % 400, lambda r: r["on"] == 0)
+run("low battery", "adc 8 2300\n" + B + P % 400, lambda r: r["on"] == 0)
+run("short taps on PTT", B + "mat 5 2 30 60\n" * 12 + "run 800\n", off)
+run("time limit", B + "mat 3 0 90 200\n" + keys("16") + "mat 3 0 90 200\n" + "mat 2 1 90 200\n" * 3 + "mat 3 0 90 200\nmat 3 3 90 200\n" + P % 40000, lambda r: r["on"] == 1 and off(r) and 29000 < r["dur"][0] < 31500)
+run("crash while transmitting", B + "matd 5 2 1\nrun 500\ncrash\nrun 300\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
+run("hang while transmitting", B + "matd 5 2 1\nrun 500\nhang\nrun 4000\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
+run("scan, then PTT", B + "mat 1 3 90 1500\n" + P % 400, lambda r: r["on"] == 1 and off(r))
+run("PTT in the spectrum", B + "mat 1 1 900 900\n" + P % 400, lambda r: r["on"] == 1 and off(r))
+run("all keys, twice", B + "".join("mat %d %d 90 200\n" % (c, r) for _ in "ab" for c in range(5) for r in range(4)), lambda r: r["on"] == 0)
+run("calibration is never touched", B + "mat 3 0 90 200\n" * 6 + "run 6000\nspeek 2200 4\nspeek 23e0 6\n", lambda r: "00 dc dc dc" in r["text"] and "13 10 27 24" in r["text"])
+print("failed:", bad)
+sys.exit(bad > 0)
