@@ -40,13 +40,15 @@ void sfErase(u32 a);
 void sfWrite(u32 a, const void *p, u32 n);
 void lcdInit(void);
 void lcdWin(int x, int y, int w, int h);
-static inline void lcdPx(u16 c)
+/* Every byte out is matched by reading one back. The SPI has buffers: unread bytes would make the next command
+ * look finished while it is still being sent. */
+static inline void spiOut(u8 b)
 {
-	while (!(R32(0x40013008) & 2)) ;
-	R32(0x4001300C) = c >> 8;
-	while (!(R32(0x40013008) & 2)) ;
-	R32(0x4001300C) = c & 255;
+	R32(0x4001300C) = b;
+	while (!(R32(0x40013008) & 1)) ;
+	(void)R32(0x4001300C);
 }
+static inline void lcdPx(u16 c) { spiOut(c >> 8); spiOut(c); }
 void lcdEnd(void);
 u16 adc(int ch);
 int keyScan(void);

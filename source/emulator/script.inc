@@ -21,6 +21,7 @@ int main(int c,char**v){ // emu mcu128k.bin spi4m.bin < script   (mcu file may b
     else if(!strcmp(a[0],"pty")){ptyfd=posix_openpt(O_RDWR|O_NOCTTY|O_NONBLOCK);grantpt(ptyfd);unlockpt(ptyfd);int q=open(ptsname(ptyfd),O_RDWR|O_NOCTTY);struct termios t;tcgetattr(q,&t);cfmakeraw(&t);tcsetattr(q,TCSANOW,&t);FILE*z=fopen("pty.name","w");fputs(ptsname(ptyfd),z);fclose(z);ptyrun();close(ptyfd);ptyfd=-1;}
     else if(!strcmp(a[0],"idle"))idle=atoi(a[1]);
     else if(!strcmp(a[0],"save")){FILE*t=fopen(a[1],"wb");fwrite(fl,1,sizeof fl,t);fclose(t);t=fopen(a[2],"wb");fwrite(sf,1,sizeof sf,t);fclose(t);printf("flash prog %ld erase %ld\n",fprog,ferase);}
+    else if(!strcmp(a[0],"reset"))reset();
     else if(!strcmp(a[0],"where")){printf("pc=%05x lr=%05x sp=%08x:",R[15]&0xfffff,R[14]&0xfffff,R[13]);for(u32 q=R[13];q<0x20002240&&q<R[13]+300;q+=4){u32 z=rd(q,4);if((z&1)&&z>0x08002000&&z<0x08014000){u16 h=rd((z&~1u)-4,2),l=rd((z&~1u)-2,2);if((h>>11)==0x1e&&(l>>14)==3||(l&0xff87)==0x4780)printf(" %05x",z&0xffffe);}}puts("");}
     else if(!strcmp(a[0],"bk"))bklog=atoi(a[1]);
     else if(!strcmp(a[0],"in")){int p=a[1][0]-'A',b=atoi(a[1]+1);pinin[p]=(pinin[p]&~(1u<<b))|(u32)atoi(a[2])<<b;}

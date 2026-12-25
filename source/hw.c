@@ -86,8 +86,9 @@ static void rfByte(u32 v, int n)
 	while (n--) {
 		if (v >> n & 1) HI(RF_DA); else LO(RF_DA);
 		HI(RF_CK);
-		__asm volatile("nop\nnop");
+		__asm volatile("nop\nnop\nnop\nnop");
 		LO(RF_CK);
+		__asm volatile("nop\nnop");
 	}
 }
 void rfWrite(u8 r, u16 v)
@@ -106,7 +107,7 @@ u16 rfRead(u8 r)
 	us(1);
 	for (int i = 0; i < 16; i++) {
 		HI(RF_CK);
-		__asm volatile("nop\nnop\nnop\nnop");
+		us(1);
 		v = v << 1 | IN(RF_DA);
 		LO(RF_CK);
 		__asm volatile("nop\nnop");
@@ -189,14 +190,7 @@ void lcdWin(int x, int y, int w, int h)
 	lcdCmd(0x2B); spi(0); spi(y); spi(0); spi(y + h - 1);
 	lcdCmd(0x2C);
 }
-void lcdEnd(void)
-{
-	while (R32(SPI1 + 8) & 0x80) ;	/* the last bits are still on their way */
-	(void)R32(SPI1 + 12);
-	(void)R32(SPI1 + 12);
-	(void)R32(SPI1 + 8);
-	HI(LCD_CS);
-}
+void lcdEnd(void) { HI(LCD_CS); }
 
 u16 adc(int ch)
 {

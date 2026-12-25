@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v0.2 for the Radtel RT-752
+# MIKA v0.3 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,11 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## Repaired in v0.3
+v0.1 and v0.2 left the screen dark and the vibration motor on. The display commands got out of step on the real chip, and the
+motor hangs on a switch line that was held on. Both are fixed, and the emulator now has the chip's real SPI buffers.
+**To install over v0.1 or v0.2: switch off, hold PTT and both side keys, switch on, let go, then choose Install.**
 
 ## What's in it
 - **One list of 512 channels** for both sides: A and B can each be on any of them. The channels that are on the radio stay where
@@ -37,7 +42,7 @@ Vibration, voice prompts, recording, VOX, FM broadcast. There is no scrambler: i
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v0.2**. No keys to hold.
+full backup, then choose **Install MIKA v0.3**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.

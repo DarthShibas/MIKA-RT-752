@@ -28,7 +28,13 @@ static void lcdbyte(u8 b,int dc){if(!dc){lcmd=b;lcnt=0;if(b==0x29)lcdon=1;if(b==
  if(lcmd==0x2c&&!(lcnt&1)){lcd[ly&255][lx&255]=lsh;lpix++;if(++lx>lx1){lx=lx0;if(++ly>ly1)ly=ly0;}}}
 static void shot(const char*f){FILE*o=fopen(f,"wb");int S=3;fprintf(o,"P6\n%d %d\n255\n",160*S,128*S);for(int y=0;y<128*S;y++)for(int x=0;x<160*S;x++){u16 v=lcd[y/S][x/S];fputc((v>>11)*255/31,o);fputc((v>>5&63)*255/63,o);fputc((v&31)*255/31,o);}fclose(o);}
 
-static void spitx(u32 v){spin++;if(!(P[1].odt>>6&1))spirx=sfbyte(v);else{spirx=0xff;other++;if(!(P[1].odt>>2&1))lcdbyte(v,P[1].odt>>10&1);if(tracespi&&other<400)printf("SPI %02x PB2=%d PB10=%d PB11=%d pc=%05x lr=%05x t=%.2f\n",v,P[1].odt>>2&1,P[1].odt>>10&1,P[1].odt>>11&1,curpc&0xfffff,R[14]&0xfffff,T());}}
-static void gpio(int p,u32 n){u32 o=P[p].odt;P[p].odt=n;if(p==1&&!(o>>6&1)&&(n>>6&1))sfend();
+static void spibyte(u32 v){spin++;if(!(P[1].odt>>6&1))spirx=sfbyte(v);else{spirx=0xff;other++;if(!(P[1].odt>>2&1))lcdbyte(v,P[1].odt>>10&1);if(tracespi&&other<400)printf("SPI %02x PB2=%d PB10=%d PB11=%d pc=%05x lr=%05x t=%.2f\n",v,P[1].odt>>2&1,P[1].odt>>10&1,P[1].odt>>11&1,curpc&0xfffff,R[14]&0xfffff,T());}}
+/* real timing: 4-deep buffers both ways, 16 clocks per byte; the byte reaches whoever is selected when it is shifted */
+static u8 txf[4],rxf[4];static int txc,rxc;static u64 shAt;static long ovr;
+static void spiadv(void){while(txc&&cyc>=shAt){spibyte(txf[0]);if(rxc<4)rxf[rxc++]=spirx;else ovr++;memmove(txf,txf+1,3);txc--;shAt+=16;}}
+static void spitx(u32 v){spiadv();if(txc>=4){fault("SPI send buffer overrun",v);return;}if(!txc)shAt=cyc+16;txf[txc++]=v;}
+static u32 spisr(void){spiadv();return (rxc?1:0)|(txc<=1?2:0)|(txc?0x80:0)|(ovr?0x40:0)|rxc<<9|txc<<11;}
+static u32 spird(void){spiadv();u32 v=spirx;if(rxc){v=rxf[0];memmove(rxf,rxf+1,3);rxc--;}return v;}
+static void gpio(int p,u32 n){if(p==1&&txc){spiadv();if(txc&&((P[1].odt^n)&0x444)){static int k;if(k++<4)printf("BUSCUT: select or data/command line moved with %d bytes still to go pc=%05x t=%.2f\n",txc,curpc&0xfffff,T());}}u32 o=P[p].odt;P[p].odt=n;if(p==1&&!(o>>6&1)&&(n>>6&1))sfend();
   if(p==1){if((o>>14&1)&&!(n>>14&1)){bkn=0;bksh=0;}if(!(n>>14&1)&&!(o>>12&1)&&(n>>12&1))bkedge(n>>13&1);}
   if(tracepins){u32 d=(o^n)&(p==0?0xe800:p==1?0xffbf&~(tracepins>1?0x404:0):0xffff);if(d)for(int i=0;i<16;i++)if(d>>i&1)printf("P%c%d=%d pc=%05x lr=%05x t=%.3f\n","ABCDEF"[p],i,n>>i&1,curpc&0xfffff,R[14]&0xfffff,T());}}

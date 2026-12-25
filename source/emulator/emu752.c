@@ -33,7 +33,7 @@ static u32 pr(u32 a){
     case 0x40021000:return v|(v>>8&1)<<10|(v>>16&1)<<17|(v>>24&1)<<25;
     case 0x40021008:return (v&~0x38)|(v&7)<<3;
     case 0x40021060:return v|(v&1)<<1; case 0x40021054:return v|2;
-    case 0x40013008:return 3; case 0x4001300c:return spirx;
+    case 0x40013008:return spisr(); case 0x4001300c:return spird();
     case 0x40013800:return 0xC0|(urx()?0x20:0); case 0x40013804:return urd();
     case 0x40004400:return 0xC0; 
     case 0x40012400:return v|2; case 0x40012450:return adcv(RG(0x40012438)&31);

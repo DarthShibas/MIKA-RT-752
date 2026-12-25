@@ -169,6 +169,8 @@ static u32 noteAt;
 static bool redraw;
 
 static void say(const char *s) { note = s; noteAt = ms; redraw = true; }
+/* The radio chip's own switch lines: 0x20 and 0x10 low = UHF, VHF receiver on, 0x04 UHF transmitter, 0x02 supply,
+ * 0x08 the vibration motor (not used yet, so always off) */
 static void rfPins(u16 v) { if (v != gpioRf) { gpioRf = v; rfWrite(0x33, 0x100 | v); } }
 static bool isAm(const Chan *k) { return k->am == 2 || (!k->am && k->rx >= 10800000 && k->rx < 13700000); }
 static bool ham(u32 f) { return (f >= 14400000 && f <= 14800000) || (f >= 42000000 && f <= 45000000); }
@@ -252,7 +254,7 @@ static void rfRx(int s)	/* receive on this side */
 	mute();
 	rxOpen = asleep = wxPeek = false;
 	amNow = isAm(k);
-	rfPins(0x3A);
+	rfPins(0x32);
 	rfWrite(0x43, amNow ? (k->wide ? 0x0028 : 0x0048) : k->wide ? 0x3028 : 0x3048);
 	rfWrite(0x48, k->wide ? 0xB3BA : 0xB3B7);
 	rfWrite(0x4F, k->wide ? 0x2724 : 0x2D2A);
@@ -264,11 +266,11 @@ static void rfRx(int s)	/* receive on this side */
 	rfWrite(0x51, 0);
 	rfWrite(0x52, 0x128F);
 	rfWrite(0x30, 0);
-	rfWrite(0x30, 0xBFF1);
+	rfWrite(0x30, 0xBDF1);
 	u32 q = 0x12 + sq[set.v[S_SQL]];
 	rfWrite(0x78, (q + 2) << 8 | q);
 	rfTone(amNow ? 0xFFFF : k->rxt);
-	rfPins(k->rx < 30000000 ? 0x2A : 0x1A);
+	rfPins(k->rx < 30000000 ? 0x22 : 0x12);
 	busyAt = 0;
 	dualAt = ms;
 }
@@ -331,7 +333,7 @@ static bool txBegin(int s)
 	txStart = ms;
 	bool vhf = k->tx < 30000000;
 	LO(LED_TX);
-	rfPins(0x3A);
+	rfPins(0x32);
 	rfWrite(0x43, k->wide ? 0x3028 : 0x3048);
 	rfWrite(0x13, 0x03DE);
 	rfWrite(0x4A, 0x5430);
@@ -345,7 +347,7 @@ static bool txBegin(int s)
 	rfWrite(0x30, 0xC1FE);
 	rfTone(k->txt);
 	rfWrite(0x50, 0xBB20);	/* microphone off until the power is up */
-	if (vhf) HI(VHF_PA); else { LO(VHF_PA); rfPins(0x3E); }
+	if (vhf) HI(VHF_PA); else { LO(VHF_PA); rfPins(0x36); }
 	rfWrite(0x36, pwrCal[k->pwr] << 8 | 0xFF);
 	wait(5);
 	rfWrite(0x50, 0x3B20);
@@ -397,7 +399,7 @@ static void txEnd(void)
 		wait(180);
 	}
 	LO(VHF_PA);
-	rfPins(0x3A);
+	rfPins(0x32);
 	rfWrite(0x36, 0x00FF);
 	rfWrite(0x30, 0);
 	HI(LED_TX);
@@ -698,7 +700,7 @@ static u8 measure(u32 f, u32 t)
 {
 	rfFreq(f);
 	rfWrite(0x30, 0);
-	rfWrite(0x30, 0xBFF1);
+	rfWrite(0x30, 0xBDF1);
 	wait(t);
 	u16 v = rfRead(0x67) & 0x1FF;
 	return v < 40 ? 0 : v > 295 ? 255 : v - 40;
@@ -763,7 +765,7 @@ static void specPick(int c)
 	specBar(o);
 	specBar(c);
 }
-static void specTune(void) { mute(); rfPins(specF < 30000000 ? 0x2A : 0x1A); rfWrite(0x43, bands[bandNo].wide ? 0x3028 : 0x3048); }
+static void specTune(void) { mute(); rfPins(specF < 30000000 ? 0x22 : 0x12); rfWrite(0x43, bands[bandNo].wide ? 0x3028 : 0x3048); }
 static void specStart(void)
 {
 	char b[24];
@@ -1200,7 +1202,7 @@ static void cpStart(void)
 	mute();
 	cur[set.side] = (Chan){ 14652000, 14652000, 0xFFFF, 0xFFFF, 1, 1, 0, 1, 0, { 0 } };
 	rfRx(set.side);
-	rfPins(0x3A);
+	rfPins(0x32);
 	rfWrite(0x32, 0x0245);
 	redraw = true;
 }
@@ -1222,7 +1224,7 @@ static u32 cpRound(u32 f)	/* to 2.5 or 6.25 kHz, whichever is nearer */
 	u32 a = (f + 125) / 250 * 250, b = (f + 312) / 625 * 625, x = f > a ? f - a : a - f, y = f > b ? f - b : b - f;
 	return y < x ? b : a;
 }
-static u16 cpRssi(u32 f) { u32 m = 0; rfFreq(f); rfPins(f < 30000000 ? 0x2A : 0x1A); rfWrite(0x30, 0); rfWrite(0x30, 0xBFF1); wait(25); for (int i = 0; i < 4; i++) { m += rfRead(0x67) & 0x1FF; wait(3); } return m / 4; }
+static u16 cpRssi(u32 f) { u32 m = 0; rfFreq(f); rfPins(f < 30000000 ? 0x22 : 0x12); rfWrite(0x30, 0); rfWrite(0x30, 0xBDF1); wait(25); for (int i = 0; i < 4; i++) { m += rfRead(0x67) & 0x1FF; wait(3); } return m / 4; }
 static void cpTone(void)
 {
 	Chan *k = &cur[set.side];
@@ -1230,7 +1232,7 @@ static void cpTone(void)
 	rfRx(set.side);
 	rfWrite(0x51, 0x0300);
 	rfWrite(0x30, 0);
-	rfWrite(0x30, 0xBFF1);
+	rfWrite(0x30, 0xBDF1);
 	cp.state = 1; cp.hits = 0; cp.last = 0xFFFF; cp.at = ms;
 	redraw = true;
 }
@@ -1250,7 +1252,7 @@ static void cpTask(void)	/* every 10 ms */
 			cpTone();
 			return;
 		}
-		if (!cp.hits) { cp.pins = (cp.pins + 1) % 3; rfPins(cp.pins == 0 ? 0x3A : cp.pins == 1 ? 0x2A : 0x1A); }
+		if (!cp.hits) { cp.pins = (cp.pins + 1) % 3; rfPins(cp.pins == 0 ? 0x32 : cp.pins == 1 ? 0x22 : 0x12); }
 		rfWrite(0x32, 0x0245);
 	} else if (cp.state == 1) {
 		u16 v = rfRead(0x69), t = 0xFFFF;

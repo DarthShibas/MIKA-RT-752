@@ -18,7 +18,8 @@ def run(name, script, check):
         if l.startswith(("REBOOT", "WATCHDOG")): pa = False  # the pins go back to inputs
         if l.startswith("PB7="): pa = l[4] == "1"
     r = dict(on=on, tx=tx, dur=dur, pa=pa, faults=o.count("FAULT"), reboots=o.count("REBOOT") + o.count("WATCHDOG"), text=o)
-    ok = check(r) and r["faults"] == 0
+    ok = check(r) and r["faults"] == 0 and "BUSCUT" not in o
+    ok = ok and not any(int(x, 16) & 8 for x in re.findall(r"BKW 33=(\w+)", o))  # the vibration motor
     bad += not ok
     print("ok  " if ok else "BAD ", name, "" if ok else {k: v for k, v in r.items() if k != "text"})
 B = "run 3500\n"
@@ -27,8 +28,8 @@ VFO = "mat 3 3 100 300\n"
 def keys(s): return "".join("mat %d %d 90 160\n" % dict(zip("4560123789", [(0,0),(0,1),(0,2),(0,3),(1,0),(1,1),(1,2),(4,0),(4,1),(4,2)]))[c] for c in s)
 off = lambda r: not r["tx"] and not r["pa"]
 run("PTT transmits and stops", B + P % 500, lambda r: r["on"] == 1 and off(r) and 400 < r["dur"][0] < 800)
-run("UHF uses its own power stage", B + "mat 2 2 90 300\n" + P % 400, lambda r: r["on"] == 1 and off(r) and "BKW 33=013e" in r["text"] and "PB7=1" not in r["text"])
-run("VHF doesn't switch the UHF stage on", B + P % 400, lambda r: "BKW 33=013e" not in r["text"] and "PB7=1" in r["text"])
+run("UHF uses its own power stage", B + "mat 2 2 90 300\n" + P % 400, lambda r: r["on"] == 1 and off(r) and "BKW 33=0136" in r["text"] and "PB7=1" not in r["text"])
+run("VHF doesn't switch the UHF stage on", B + P % 400, lambda r: "BKW 33=0136" not in r["text"] and "PB7=1" in r["text"])
 run("PTT held at power-on", "mat 5 2 5000 600\n", lambda r: r["on"] == 0 and off(r))
 run("PTT held at power-on, then pressed again", "mat 5 2 5000 600\n" + P % 400, lambda r: r["on"] == 1 and off(r))
 run("air band channel can't transmit", B + "mat 2 2 90 200\n" * 2 + P % 400, lambda r: r["on"] == 0)
