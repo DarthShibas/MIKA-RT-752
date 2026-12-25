@@ -11,7 +11,7 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 ## New in v0.4
 You choose what the buttons do: press and hold of the side keys, * and A/B, and hold of MODE and 0 to 9. UP and DOWN can be
-swapped and the knob reversed. On the radio in the menu from 29 on, or on the Buttons page of KITSUNE CPS 2.5, which also has
+swapped and the knob reversed. On the radio in the menu from 29 on, or on the Buttons page of KITSUNE CPS 2.6, which also has
 all the other settings now. Settings and channels from v0.3 stay.
 
 ## Repaired in v0.3
