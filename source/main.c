@@ -4,20 +4,21 @@
 #include "link.h"
 
 /* ================= settings and channels ================= */
-enum { S_SQL, S_STEP, S_DUAL, S_THEME, S_LIGHT, S_BEEP, S_TOT, S_BUSY, S_SK1, S_SK2, S_SHOW, S_TAIL, S_MIC, S_ROGER, S_SAVER, S_BRIGHT, S_DIM, S_LAMP, S_WX, S_MENU, S_UD, S_KNOB, S_N };
+enum { S_SQL, S_STEP, S_DUAL, S_THEME, S_LIGHT, S_BEEP, S_TOT, S_BUSY, S_SK1, S_SK2, S_SHOW, S_TAIL, S_MIC, S_ROGER, S_SAVER, S_BRIGHT, S_DIM, S_LAMP, S_WX, S_MENU, S_UD, S_KNOB, S_ZONE, S_RESUME, S_VIB, S_ARS, S_N };
 enum { H_0, H_S1 = 10, H_S2, H_HASH, H_R, H_MODE, H_L, H_HELD, H_PSTAR = H_HELD, H_PR, H_PHASH, H_PL, H_N };	/* buttons: held down, then four that are pressed. L and R: the yellow keys */
-#define NACT 19
+#define NACT 20
+#define NZONE 10
 typedef struct {	/* 24 bytes; frequencies in 10 Hz */
 	u32 rx, tx;
 	u16 rxt, txt;	/* 0xFFFF none, up to 2541 CTCSS in 0.1 Hz, then DCS */
-	u8 wide, am, pwr, scan, ro, spare[3];	/* am: 0 automatic, 1 FM, 2 AM */
+	u8 wide, am, pwr, scan, ro, zone, spare[2];	/* am: 0 automatic, 1 FM, 2 AM */
 } Chan;
 typedef struct {
 	u32 magic;
 	u16 seq;
 	u8 v[26];
 	u16 ch[2];	/* channel number, 0-511: both sides use the same list */
-	u8 mr[2], side, fresh, wx, spare;	/* channel mode, selected side, first start, weather channel */
+	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6 */
 	Chan vfo[2];
 	char dtmf[18];
 	u8 k[24];	/* what the buttons do; v0.3 has its checksum here, v0.4 behind 18 of them */
@@ -30,16 +31,20 @@ static Set set;
 static Chan cur[2];
 static char name[2][13];
 #define SETA 0x3F0000u
-static u16 chCount = 512;
-/* The factory keeps two lists of 250 with room for 6 more behind each. Channels 1-250 are the first list, 251-500 the
- * second, 501-512 the room behind them. */
-static u32 chAddr(u32 n) { return n < 250 ? 0x8000 + n * 32 : n < 500 ? 0xA000 + (n - 250) * 32 : n < 506 ? 0x9F40 + (n - 500) * 32 : 0xBF40 + (n - 506) * 32; }
+#define NCH 999
+/* MIKA's own list of 999 channels is in a part of the flash chip the factory's firmware doesn't use. The sector behind it has
+ * a mark and the names of the zones. On the first start the factory's two lists are copied; they stay as they are. */
+#define CHAN 0x3E0000u
+#define ZONES 0x3E8000u
+static const char zMark[8] = "MIKA999";
+static u32 chAddr(u32 n) { return CHAN + n * 32; }
+static u32 oldAddr(u32 n) { return n < 250 ? 0x8000 + n * 32 : n < 500 ? 0xA000 + (n - 250) * 32 : n < 506 ? 0x9F40 + (n - 500) * 32 : 0xBF40 + (n - 506) * 32; }
 static u32 setDirty;
 static struct { u8 sec[4096]; } big __attribute__((aligned(4)));	/* one flash sector */
 
 static const u32 steps[] = { 250, 500, 625, 833, 1000, 1250, 2500, 5000, 10000, 100000 };	/* 10 Hz */
-static const u8 limits[S_N] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1 };
-static const u8 keyDef[H_N] = { 18, 2, 3, 10, 5, 1, 11, 8, 7, 12, 1, 1, 13, 5, 14, 18, 2, 6, 16, 9 };
+static const u8 limits[S_N] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1, NZONE, 2, 1, 1 };
+static const u8 keyDef[H_N] = { 18, 2, 3, 10, 5, 1, 11, 8, 7, 12, 1, 1, 13, 19, 14, 18, 2, 6, 16, 9 };
 
 static u16 sum16(const u8 *p, u32 n) { u16 s = 0x5AA5; while (n--) s = (u16)(s << 1 | s >> 15) + *p++; return s; }
 static u32 bcd(const u8 *p)
@@ -58,7 +63,7 @@ static bool chRead(u32 c, Chan *k, char *nm)
 	u8 b[32];
 	sfRead(chAddr(c), b, 32);
 	k->rx = bcd(b);
-	if (b[0] == 0xFF || (c >= 500 && (b[19] & 0xF0) != 0xA0) || k->rx < 1800000 || k->rx > 58000000) return false;
+	if (b[0] == 0xFF || k->rx < 1800000 || k->rx > 58000000) return false;
 	k->tx = bcd(b + 4);
 	if (!k->tx) k->tx = k->rx;
 	k->rxt = b[8] | b[9] << 8;
@@ -68,8 +73,8 @@ static bool chRead(u32 c, Chan *k, char *nm)
 	k->pwr = b[13] & 0x20 ? 2 : b[13] & 0x40 ? 1 : 0;
 	k->wide = b[13] >> 4 & 1;
 	k->scan = b[14] >> 3 & 1;
-	k->ro = 0; k->am = 0;
-	if ((b[19] & 0xF0) == 0xA0) { k->ro = b[19] & 1; k->am = b[19] >> 1 & 3; }	/* MIKA's own byte */
+	k->ro = k->am = k->zone = 0;
+	if ((b[19] & 0xF0) == 0xA0) { k->ro = b[19] & 1; k->am = b[19] >> 1 & 3; k->zone = b[17] <= NZONE ? b[17] : 0; }	/* MIKA's own byte */
 	if (k->am > 2) k->am = 0;
 	if (nm) {
 		int i = 0;
@@ -96,24 +101,51 @@ static void chWrite(u32 c, const Chan *k, const char *nm)
 	b[8] = k->rxt; b[9] = k->rxt >> 8; b[10] = k->txt; b[11] = k->txt >> 8;
 	b[13] = (b[13] & 0x8F) | (k->pwr == 2 ? 0x20 : k->pwr == 1 ? 0x40 : 0) | k->wide << 4;
 	b[14] = (b[14] & ~8) | k->scan << 3;
+	b[17] = k->zone;
 	b[19] = 0xA0 | k->ro | k->am << 1;
 	if (nm) { memset(b + 20, ' ', 12); for (int i = 0; i < 12 && nm[i]; i++) b[20 + i] = nm[i]; }
 	sfUpdate(chAddr(c), b, 32);
 }
 static void chErase(u32 c) { u8 b[32]; memset(b, 0xFF, 32); sfUpdate(chAddr(c), b, 32); }
-static void chInit(void)	/* is the room behind the lists really free? Anything unknown there is left alone */
+static void chInit(void)
 {
-	for (u32 n = 500; n < 512; n++) {
-		u8 b[32], x = 0xFF, o = 0;
-		sfRead(chAddr(n), b, 32);
-		for (int i = 0; i < 32; i++) { x &= b[i]; o |= b[i]; }
-		if (x != 0xFF && o && (b[19] & 0xF0) != 0xA0) chCount = 500;
+	char m[8];
+	sfRead(ZONES, m, 8);
+	if (!memcmp(m, zMark, 8)) return;
+	for (int q = 0; q < 8; q++) {	/* 128 channels in a sector */
+		memset(big.sec, 0xFF, 4096);
+		for (int i = 0; i < 128 && q * 128 + i < 512; i++) {
+			int n = q * 128 + i;
+			u8 *b = big.sec + i * 32;
+			sfRead(oldAddr(n), b, 32);
+			bool own = (b[19] & 0xF0) == 0xA0;
+			u32 f = b[0] == 0xFF ? 0 : bcd(b);
+			if (f < 1800000 || f > 58000000 || (n >= 500 && !own)) memset(b, 0xFF, 32); else b[17] = 0;
+		}
+		sfErase(CHAN + q * 4096);
+		sfWrite(CHAN + q * 4096, big.sec, 4096);
+		feed();
 	}
+	memset(big.sec, 0, 128);
+	memcpy(big.sec, zMark, 8);
+	sfErase(ZONES);
+	sfWrite(ZONES, big.sec, 128);	/* last: after a power cut it starts over */
+}
+static bool inZone(const Chan *k) { return !set.v[S_ZONE] || k->zone == set.v[S_ZONE]; }
+static void zoneName(char *p, int z)
+{
+	int i = 0;
+	if (z) sfRead(ZONES + 8 + (z - 1) * 12, p, 12);
+	else memcpy(p, "All channels", 12);
+	while (i < 12 && p[i] >= 32 && p[i] < 127) i++;
+	while (i && p[i - 1] == ' ') i--;
+	p[i] = 0;
+	if (!i) { memcpy(p, "Zone ", 5); if (z > 9) { p[5] = '1'; p[6] = '0'; p[7] = 0; } else { p[5] = '0' + z; p[6] = 0; } }
 }
 static s32 chFree(void)
 {
 	Chan k;
-	for (u32 n = 0; n < chCount; n++) { if (!chRead(n, &k, 0)) return n; feed(); }
+	for (u32 n = 0; n < NCH; n++) { if (!chRead(n, &k, 0)) return n; feed(); }
 	return -1;
 }
 
@@ -150,13 +182,13 @@ static void setLoad(void)
 		if ((!ok || (int16_t)(t.seq - set.seq) > 0)) { set = t; ok = true; }
 	}
 	if (!ok) {
-		static const u8 def[S_N] = { 3, 5, 1, 0, 3, 1, 4, 0, 1, 2, 0, 1, 2, 0, 1, 4, 1, 1, 0, 2, 0, 0 };
+		static const u8 def[S_N] = { 3, 5, 1, 0, 3, 1, 4, 0, 1, 2, 0, 1, 2, 0, 1, 4, 1, 1, 0, 2, 0, 0, 0, 0, 0, 1 };
 		Set1 o;
 		memset(&set, 0, sizeof set);
 		memcpy(set.v, def, S_N);
 		memcpy(set.k, keyDef, H_N);
-		set.vfo[0] = (Chan){ 14652000, 14652000, 0xFFFF, 0xFFFF, 1, 0, 0, 1, 0, { 0 } };
-		set.vfo[1] = (Chan){ 44600000, 44600000, 0xFFFF, 0xFFFF, 1, 0, 0, 1, 0, { 0 } };
+		set.vfo[0] = (Chan){ 14652000, 14652000, 0xFFFF, 0xFFFF, 1, 0, 0, 1, 0 };
+		set.vfo[1] = (Chan){ 44600000, 44600000, 0xFFFF, 0xFFFF, 1, 0, 0, 1, 0 };
 		set.fresh = 1;	/* new: begin with the first channels */
 		for (int i = 0; i < 2; i++) {	/* take over what v0.1 had */
 			sfRead(SETA + i * 0x1000, &o, sizeof o);
@@ -165,6 +197,12 @@ static void setLoad(void)
 			memcpy(set.v, o.v, 12);
 			for (int s = 0; s < 2; s++) { set.mr[s] = o.mr[s]; set.ch[s] = o.ch[s] + s * 250; set.vfo[s] = o.vfo[s]; }
 		}
+	}
+	if (!set.rev) {	/* new in v0.6 */
+		set.rev = 1;
+		set.v[S_ARS] = 1;
+		if (set.k[H_R] == 5) set.k[H_R] = 19;
+		setDirty = 1;
 	}
 	set.magic = 0x4D4B3739;
 	if (!ok) setDirty = 1;
@@ -176,7 +214,7 @@ static void setLoad(void)
 	for (int i = 0; i < 10; i++) if (set.fmP[i] < 875 || set.fmP[i] > 1080) set.fmP[i] = 0;
 	for (int s = 0; s < 2; s++) {
 		set.mr[s] &= 1;
-		if (set.ch[s] >= chCount) set.ch[s] = 0;
+		if (set.ch[s] >= NCH) set.ch[s] = 0;
 		if (set.vfo[s].rx < 1800000 || set.vfo[s].rx > 58000000) set.vfo[s].rx = set.vfo[s].tx = 14652000;
 	}
 	set.side &= 1;
@@ -194,8 +232,11 @@ static bool redraw;
 
 static void say(const char *s) { note = s; noteAt = ms; redraw = true; }
 /* The radio chip's own switch lines: 0x20 and 0x10 low = UHF, VHF receiver on, 0x04 UHF transmitter, 0x02 supply,
- * 0x08 the vibration motor (not used yet, so always off) */
-static void rfPins(u16 v) { if (v != gpioRf) { gpioRf = v; rfWrite(0x33, 0x100 | v); } }
+ * 0x08 the vibration motor: always off again after a moment, and never on while transmitting */
+static u8 motor;
+static u16 pinsNow;
+static u32 motorAt;
+static void rfPins(u16 v) { pinsNow = v; v |= motor; if (v != gpioRf) { gpioRf = v; rfWrite(0x33, 0x100 | v); } }
 static bool isAm(const Chan *k) { return k->am == 2 || (!k->am && k->rx >= 10800000 && k->rx < 13700000); }
 static bool ham(u32 f) { return (f >= 14400000 && f <= 14800000) || (f >= 42000000 && f <= 45000000); }
 
@@ -359,6 +400,7 @@ static bool txBegin(int s)
 	txOn = true;
 	txStart = ms;
 	bool vhf = k->tx < 30000000;
+	motor = 0;
 	LO(LED_TX);
 	rfPins(0x32);
 	rfWrite(0x43, k->wide ? 0x3028 : 0x3048);
@@ -567,6 +609,7 @@ static void drawStatus(void)
 	p = str(b, "SQ");
 	num(p, set.v[S_SQL], 1);
 	x = text(&FS, x, 2, b, ink, ink) + 5;
+	if (set.v[S_ZONE] && !locked) { p = str(b, "Z"); num(p, set.v[S_ZONE], 1); text(&FS, x, 2, b, th[T_ACC], th[T_ACC]); }
 	if (locked) text(&FS, x, 2, "LOCK", ink, ink);
 	int pc = percent();
 	p = num(b, volts / 100, 1); *p++ = '.'; p = num(p, volts / 10 % 10, 1); p = str(p, "V ");
@@ -861,7 +904,7 @@ static void center(void)	/* the steps can lie beside a signal: find its middle *
 	}
 	specF = (u32)((s32)specF + sum / w + r / 2) / r * r;
 }
-static Chan specChan(void) { return (Chan){ specF, specF, 0xFFFF, 0xFFFF, bands[bandNo].wide, specAm, cur[set.side].pwr, 1, 0, { 0 } }; }
+static Chan specChan(void) { return (Chan){ specF, specF, 0xFFFF, 0xFFFF, bands[bandNo].wide, specAm, cur[set.side].pwr, 1, 0 }; }
 static void listenTo(void)
 {
 	int quiet = 0, s = set.side, n = 0;
@@ -957,15 +1000,17 @@ static void specKey(int k)
 }
 
 /* ================= menu ================= */
-enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_SAVE, M_NAME, M_DEL, M_SCAN, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
-	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_BEEP, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_KEY, M_UPD = M_KEY + H_N, M_ABOUT, M_N };
-static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Save to channel", "Channel name",
-	"Delete channel", "In scan", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
-	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Key beep", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob",
+enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_ARS, M_SAVE, M_NAME, M_DEL, M_SCAN, M_CZONE, M_ZONE, M_RESUME, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
+	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_BEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_KEY, M_UPD = M_KEY + H_N, M_ABOUT, M_N };
+static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Auto shift (VFO)", "Save to channel", "Channel name",
+	"Delete channel", "In scan", "Channel's zone", "Zone", "Scan resumes", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
+	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Key beep", "Vibrate", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob",
 	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold #", "Hold yellow right", "Hold MODE", "Hold yellow left",
 	"Press *", "Press yellow right", "Press #", "Press yellow left", "Update mode", "About" };
-static const u8 mSet[M_N] = { S_SQL + 1, S_STEP + 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, S_DUAL + 1, S_WX + 1, S_BUSY + 1, S_TAIL + 1, S_TOT + 1, S_MIC + 1, S_ROGER + 1,
-	S_THEME + 1, S_BRIGHT + 1, S_LIGHT + 1, S_DIM + 1, S_LAMP + 1, S_BEEP + 1, S_MENU + 1, S_SAVER + 1, S_SHOW + 1, S_SK1 + 1, S_SK2 + 1, S_UD + 1, S_KNOB + 1 };
+static const u8 mSet[M_N] = { [M_SQL] = S_SQL + 1, [M_STEP] = S_STEP + 1, [M_ARS] = S_ARS + 1, [M_ZONE] = S_ZONE + 1, [M_RESUME] = S_RESUME + 1, [M_DUAL] = S_DUAL + 1,
+	[M_WX] = S_WX + 1, [M_BUSY] = S_BUSY + 1, [M_TAIL] = S_TAIL + 1, [M_TOT] = S_TOT + 1, [M_MIC] = S_MIC + 1, [M_ROGER] = S_ROGER + 1, [M_THEME] = S_THEME + 1,
+	[M_BRIGHT] = S_BRIGHT + 1, [M_LIGHT] = S_LIGHT + 1, [M_DIM] = S_DIM + 1, [M_LAMP] = S_LAMP + 1, [M_BEEP] = S_BEEP + 1, [M_VIB] = S_VIB + 1, [M_MENU] = S_MENU + 1,
+	[M_SAVER] = S_SAVER + 1, [M_SHOW] = S_SHOW + 1, [M_SK1] = S_SK1 + 1, [M_SK2] = S_SK2 + 1, [M_UD] = S_UD + 1, [M_KNOB] = S_KNOB + 1 };
 #define ISKEY(i) ((i) >= M_KEY && (i) < M_UPD)
 static bool menuOn, editing;
 static u8 mi;
@@ -995,9 +1040,10 @@ static s32 mMax(int i)
 	case M_PWR: return 2;
 	case M_BW: case M_SCAN: return 1;
 	case M_MODE: return 2;
+	case M_CZONE: return NZONE;
 	case M_RXT: case M_TXT: return NC + 2 * ND;
 	case M_SHIFT: return 4;
-	case M_SAVE: return chCount - 1;
+	case M_SAVE: return NCH - 1;
 	case M_DEL: case M_UPD: return 1;
 	case M_ABOUT: case M_NAME: return 0;
 	default: return ISKEY(i) ? NACT - 1 : limits[mSet[i] - 1];
@@ -1013,6 +1059,7 @@ static s32 mGet(int i)
 	case M_RXT: return toneIdx(k->rxt);
 	case M_TXT: return toneIdx(k->txt);
 	case M_SCAN: return k->scan;
+	case M_CZONE: return k->zone;
 	case M_SHIFT: for (int j = 1; j < 3; j++) { if (k->tx == k->rx + shifts[j]) return j * 2 - 1; if (k->tx + shifts[j] == k->rx) return j * 2; } return 0;
 	case M_SAVE: { s32 n = set.mr[set.side] ? -1 : chFree(); return n < 0 ? set.ch[set.side] : n; }	/* a VFO goes to the first free one */
 	case M_DEL: case M_UPD: case M_ABOUT: case M_NAME: return 0;
@@ -1020,7 +1067,7 @@ static s32 mGet(int i)
 	}
 }
 static const char *const keyActs[] = { "Nothing", "Monitor", "Scan", "Spectrum", "PTT on side B", "Power", "Switch A/B", "Next theme", "Night Red",
-	"Channel list", "Copy frequency", "Last heard", "Weather", "Listen on input", "DTMF code", "Lock keys", "Channels / VFO", "Key list", "FM broadcast" };
+	"Channel list", "Copy frequency", "Last heard", "Weather", "Listen on input", "DTMF code", "Lock keys", "Channels / VFO", "Key list", "FM broadcast", "Next zone" };
 static void mText(char *p, int i, s32 v)
 {
 	static const char *const light[] = { "Always", "5 s", "10 s", "20 s", "30 s", "60 s", "Off" };
@@ -1050,6 +1097,9 @@ static void mText(char *p, int i, s32 v)
 	case M_TOT: s = tot[v]; break;
 	case M_SHOW: s = v ? "Number only" : "Name"; break;
 	case M_SK1: case M_SK2: s = keyActs[v]; break;
+	case M_ZONE: case M_CZONE: if (i == M_CZONE && !v) s = "None"; else { zoneName(p, v); return; } break;
+	case M_RESUME: s = v == 2 ? "Stays on a signal" : v ? "After 5 s" : "After the signal"; break;
+	case M_VIB: s = v ? "When a signal comes" : "Off"; break;
 	case M_UD: s = v ? "Swapped" : "Normal"; break;
 	case M_KNOB: s = v ? "Reversed" : "Normal"; break;
 	case M_ABOUT: s = "MIKA v" VERSION; break;
@@ -1061,6 +1111,7 @@ static void loader(void);
 static void openPage(int p);
 static void lightSet(void);
 static int wxBest(void);
+static void zoneGo(void);
 static void applySide(void) { rfRx(set.side); redraw = true; }
 static void mPut(int i, s32 v)
 {
@@ -1073,6 +1124,7 @@ static void mPut(int i, s32 v)
 	case M_RXT: k->rxt = toneAt(v); break;
 	case M_TXT: k->txt = toneAt(v); break;
 	case M_SCAN: k->scan = v; break;
+	case M_CZONE: k->zone = v; break;
 	case M_SHIFT: { u32 d = shifts[(v + 1) / 2]; k->tx = v & 1 ? k->rx + d : k->rx - d; break; }
 	case M_SAVE: {
 		Chan c = *k;
@@ -1086,7 +1138,7 @@ static void mPut(int i, s32 v)
 	case M_DEL: if (v && set.mr[s]) { chErase(set.ch[s]); set.mr[s] = 0; loadSide(0); loadSide(1); touchSet(); applySide(); say("Deleted"); } return;
 	case M_UPD: if (v) loader(); return;
 	case M_ABOUT: return;
-	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } set.v[mSet[i] - 1] = v; touchSet(); theme(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_MIC) rfMic(); if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
+	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } set.v[mSet[i] - 1] = v; touchSet(); theme(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_ZONE) zoneGo(); if (i == M_MIC) rfMic(); if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
 	}
 	reverse = false;
 	if (set.mr[s]) { chWrite(set.ch[s], k, name[s]); if (set.mr[!s] && set.ch[!s] == set.ch[s]) cur[!s] = *k; } else set.vfo[s] = *k;
@@ -1121,7 +1173,7 @@ static void menuKey(int k)
 	if (editing) {
 		s32 m = mMax(mi) + 1;
 		if (d) { mv = (mv + d + m) % m; if (ISKEY(mi) && mv == 4) mv += d; mdN = 0; if (mi == M_THEME) { set.v[S_THEME] = mv; theme(); } if (mi == M_BRIGHT) { set.v[S_BRIGHT] = mv; lightSet(); } }
-		else if (k <= K9 && mi == M_SAVE) { md = mdN ? md * 10 + k : k; mdN = (mdN + 1) % 3; if (md >= 1 && md <= chCount) mv = md - 1; }
+		else if (k <= K9 && mi == M_SAVE) { md = mdN ? md * 10 + k : k; mdN = (mdN + 1) % 3; if (md >= 1 && md <= NCH) mv = md - 1; }
 		else if (k == KMENU) { editing = false; menuOn = mi != M_SAVE && mi != M_DEL; mPut(mi, mv); }
 		else if (k == KEXIT) { editing = false; if (mi == M_THEME || mi == M_BRIGHT) { set.v[mSet[mi] - 1] = mvWas; theme(); lightSet(); } }
 		else return;
@@ -1192,7 +1244,7 @@ static const char *const hName[] = { "Side 1", "Side 2", "#", "Yellow right", "M
 static s32 listStep(s32 n, int d)	/* the next used channel, or -1 */
 {
 	Chan k;
-	for (n += d; n >= 0 && n < chCount; n += d) { if (chRead(n, &k, 0)) return n; feed(); }
+	for (n += d; n >= 0 && n < NCH; n += d) { if (chRead(n, &k, 0) && inZone(&k)) return n; feed(); }
 	return -1;
 }
 
@@ -1201,7 +1253,7 @@ static void wxTune(int n)
 {
 	int s = set.side;
 	set.wx = n;
-	cur[s] = (Chan){ 16200000 + wxF[n], 16200000 + wxF[n], 0xFFFF, 0xFFFF, 1, 1, 0, 0, 1, { 0 } };
+	cur[s] = (Chan){ 16200000 + wxF[n], 16200000 + wxF[n], 0xFFFF, 0xFFFF, 1, 1, 0, 0, 1 };
 	rfRx(s);
 	rfWrite(0x51, 0x9440);	/* the chip listens for the 1050 Hz alert tone: a quarter of it is set */
 	rfWrite(0x07, 5420);
@@ -1234,7 +1286,7 @@ static void fmTune(int f)
 {
 	int s = set.side;
 	set.fm = f;
-	cur[s] = (Chan){ f * 10000u, f * 10000u, 0xFFFF, 0xFFFF, 1, 1, 0, 0, 1, { 0 } };
+	cur[s] = (Chan){ f * 10000u, f * 10000u, 0xFFFF, 0xFFFF, 1, 1, 0, 0, 1 };
 	rfRx(s);
 	rfWrite(0x43, 0x7F28);
 	rfWrite(0x48, 0xB7BA);
@@ -1293,7 +1345,7 @@ static void cpStart(void)
 	memset(&cp, 0, sizeof cp);
 	cp.tone = 0xFFFF;
 	mute();
-	cur[set.side] = (Chan){ 14652000, 14652000, 0xFFFF, 0xFFFF, 1, 1, 0, 1, 0, { 0 } };
+	cur[set.side] = (Chan){ 14652000, 14652000, 0xFFFF, 0xFFFF, 1, 1, 0, 1, 0 };
 	rfRx(set.side);
 	rfPins(0x32);
 	rfWrite(0x32, 0x0245);
@@ -1398,9 +1450,11 @@ static void drawPage(void)
 		s32 top = li, q;
 		int above = 0;
 		while (above < 3 && (q = listStep(top, -1)) >= 0) { top = q; above++; }
-		p = num(b, li + 1, 1); *p++ = '/'; num(p, chCount, 1);
+		p = num(b, li + 1, 1); *p++ = '/'; num(p, NCH, 1);
 		if (typedN) { for (int i = 0; i < typedN; i++) b[i] = typed[i]; b[typedN] = '_'; b[typedN + 1] = 0; }
-		head("CHANNELS", b);
+		char zn[13];
+		zoneName(zn, set.v[S_ZONE]);
+		head(set.v[S_ZONE] ? zn : "CHANNELS", b);
 		for (int i = 0; i < 7; i++) {
 			if (top < 0 || !chRead(top, &k, c + 8)) { pageBg(); box(0, 16 + i * 14, 160, 14); top = -1; continue; }
 			p = num(b, top + 1, 3); *p++ = k.scan ? ' ' : '-'; str(p, c + 8);
@@ -1533,6 +1587,7 @@ static void openPage(int p)
 		Chan k;
 		li = set.ch[s];
 		if (!chRead(li, &k, 0)) { s32 q = listStep(li, 1); if (q < 0) q = listStep(li, -1); if (q < 0) { page = 0; say("No channels"); return; } li = q; }
+		if (chRead(li, &k, 0) && !inZone(&k)) { s32 q = listStep(-1, 1); if (q < 0) { page = 0; say("Zone is empty"); return; } li = q; }
 	} else if (p == P_WX) {
 		say("Looking...");
 		drawNote();
@@ -1603,7 +1658,7 @@ static void pageKey(int k)
 	case P_LIST:
 		if (d) {
 			s32 q = listStep(li, -d);
-			if (q < 0) q = listStep(d < 0 ? -1 : chCount, -d);
+			if (q < 0) q = listStep(d < 0 ? -1 : NCH, -d);
 			if (q >= 0) li = q;
 			typedN = 0;
 		} else if (k <= K9) {
@@ -1613,7 +1668,7 @@ static void pageKey(int k)
 				Chan c;
 				for (int i = 0; i < 3; i++) v = v * 10 + typed[i] - '0';
 				typedN = 0;
-				if (v < 1 || v > chCount || !chRead(v - 1, &c, 0)) say("Empty channel"); else li = v - 1;
+				if (v < 1 || v > NCH || !chRead(v - 1, &c, 0)) say("Empty channel"); else li = v - 1;
 			}
 		} else if (k == KSTAR) {
 			Chan c;
@@ -1692,6 +1747,15 @@ static void scanStop(void)	/* stay where the last signal was, not where the scan
 	else { s32 o = (s32)(set.vfo[s].tx - set.vfo[s].rx); set.vfo[s].rx = heardF; set.vfo[s].tx = heardF + o; }
 	loadSide(s); touchSet(); applySide();
 }
+static u32 autoTx(u32 f)	/* where US repeaters listen, by the ARRL band plan */
+{
+	if (!set.v[S_ARS]) return f;
+	if ((f >= 14510000 && f < 14550000) || (f >= 14661000 && f < 14700000)) return f - 60000;
+	if ((f >= 14600000 && f < 14640000) || (f >= 14700000 && f < 14740000)) return f + 60000;
+	if (f >= 44200000 && f < 44500000) return f + 500000;
+	if (f >= 44700000 && f < 45000000) return f - 500000;
+	return f;
+}
 static bool scanNext(int d)
 {
 	int s = set.side;
@@ -1702,20 +1766,48 @@ static bool scanNext(int d)
 		k->rx = d > 0 ? (k->rx / st + 1) * st : (k->rx + st - 1) / st * st - st;
 		if (k->rx < 1800000) k->rx = 58000000 / st * st;
 		if (k->rx > 58000000) k->rx = (1800000 + st - 1) / st * st;
-		k->tx = k->rx + off;
+		k->tx = set.v[S_ARS] ? autoTx(k->rx) : k->rx + off;
 		cur[s] = *k;
 		return true;
 	}
 	Chan c;
-	for (int i = 0, n = set.ch[s], m = chCount; i < m; i++) {
+	for (int i = 0, n = set.ch[s], m = NCH; i < m; i++) {
 		n = (n + d + m) % m;
-		if (chRead(n, &c, name[s]) && (!scanning || c.scan)) { set.ch[s] = n; cur[s] = c; return true; }
+		if (chRead(n, &c, name[s]) && inZone(&c) && (!scanning || c.scan)) { set.ch[s] = n; cur[s] = c; return true; }
 		feed();
 	}
 	loadSide(s);
 	return false;
 }
-static void stepKey(int d) { scanning = reverse = false; scanNext(d); touchSet(); applySide(); }
+static void stepKey(int d) { scanning = reverse = false; if (!scanNext(d)) say("Zone is empty"); touchSet(); applySide(); }
+static void zoneGo(void)	/* both sides follow; a channel outside the zone changes to the first one in it */
+{
+	Chan k;
+	for (int i = 0; i < 2; i++) {
+		if (!set.mr[i] || (chRead(set.ch[i], &k, 0) && inZone(&k))) continue;
+		for (int n = 0; n < NCH; n++) { feed(); if (chRead(n, &k, 0) && inZone(&k)) { set.ch[i] = n; break; } }
+		loadSide(i);
+	}
+	touchSet();
+	applySide();
+}
+static void zoneNext(void)	/* the next one that has channels */
+{
+	Chan k;
+	u32 have = 1;
+	static char zn[13];
+	for (int n = 0; n < NCH; n++) { if (chRead(n, &k, 0)) have |= 1u << k.zone; feed(); }
+	if (have < 2) { say("No zones yet"); return; }
+	int z = set.v[S_ZONE];
+	do z = (z + 1) % (NZONE + 1); while (!(have >> z & 1));
+	set.v[S_ZONE] = z;
+	scanning = reverse = false;
+	set.mr[set.side] = 1;
+	loadSide(set.side);
+	zoneGo();
+	zoneName(zn, z);
+	say(zn);
+}
 static void vfoKey(void)	/* channels or VFO */
 {
 	int s = set.side;
@@ -1749,6 +1841,7 @@ static void actKey(int a)
 	case 16: scanStop(); monitor = reverse = false; vfoKey(); return;
 	case 17: openPage(P_QUICK); return;
 	case 18: openPage(P_FM); break;
+	case 19: zoneNext(); break;
 	}
 	redraw = true;
 }
@@ -1766,7 +1859,7 @@ static void digit(int d)
 	if (set.mr[s]) {
 		Chan c;
 		char n[13];
-		if (v < 1 || v > chCount || !chRead(v - 1, &c, n)) { say("Empty channel"); return; }
+		if (v < 1 || v > NCH || !chRead(v - 1, &c, n)) { say("Empty channel"); return; }
 		set.ch[s] = v - 1;
 		loadSide(s);
 	} else {
@@ -1774,7 +1867,8 @@ static void digit(int d)
 		if (v % 1000 == 200 || v % 1000 == 700) v += 50;	/* 12.5 and 6.25 kHz channels end in 2.5 */
 		if (v < 1800000 || v > 58000000) { say("18 to 580 MHz"); return; }
 		Chan *k = &set.vfo[s];
-		k->rx = k->tx = v;
+		k->rx = v;
+		k->tx = autoTx(v);
 		cur[s] = *k;
 	}
 	touchSet();
@@ -1894,11 +1988,13 @@ static bool cable(void)	/* a computer says hello: a seed, then six bytes hidden 
 }
 
 /* ================= the program ================= */
+static u32 vibAt, openAt;
 static void radioTask(void)
 {
 	static u32 at, wxAt, tick;
 	if (ms - at < 10) return;
 	at = ms;
+	if (motor && ms - motorAt > 300) { motor = 0; rfPins(pinsNow); }
 	if (txOn) {
 		static const u16 lim[] = { 0, 30, 60, 120, 180, 240, 300 };
 		micLevel = rfRead(0x64);
@@ -1936,6 +2032,9 @@ alert:
 	if (o && !audio && !(page == P_WX && wxOnly && !wxAlert)) {
 		audioOn();
 		light();
+		if (set.v[S_VIB] && !monitor && !TUNED(page) && set.v[S_SQL] && ms - vibAt > 5000) { motor = 8; motorAt = ms; rfPins(pinsNow); }
+		openAt = ms;
+		if (scanning && set.v[S_RESUME] == 2) { heardCh = set.ch[set.side]; heardF = cur[set.side].rx; scanStop(); say("Found"); }
 		if (scanning) { heardCh = set.ch[set.side]; heardF = cur[set.side].rx; }
 		if (page != P_WX && page != P_COPY && !monitor && set.v[S_SQL]) hear();
 		redraw = true;
@@ -1944,7 +2043,13 @@ alert:
 		rxOpen = false;
 		redraw = true;
 	}
-	if (o) { scanAt = dualAt = ms; return; }
+	if (o) {
+		scanAt = dualAt = vibAt = ms;
+		if (!scanning || set.v[S_RESUME] != 1 || ms - openAt < 5000 || !scanNext(1)) return;
+		rfRx(set.side);	/* heard enough of this one */
+		redraw = true;
+		return;
+	}
 	if (TUNED(page)) return;
 	bool quiet = ms - lostAt > 2000;	/* stay a moment after a signal */
 	if (scanning) {
@@ -1962,7 +2067,7 @@ alert:
 		Chan k = cur[act];
 		int s = act;
 		wxAt = ms;
-		cur[s] = (Chan){ 16200000 + wxF[set.wx], 16200000 + wxF[set.wx], 0xFFFF, 0xFFFF, 1, 1, 0, 0, 1, { 0 } };
+		cur[s] = (Chan){ 16200000 + wxF[set.wx], 16200000 + wxF[set.wx], 0xFFFF, 0xFFFF, 1, 1, 0, 0, 1 };
 		rfRx(s);
 		cur[s] = k;
 		rfWrite(0x51, 0x9440);
@@ -1995,7 +2100,7 @@ int main(void)
 	if (set.fresh) {
 		u8 side = set.side;
 		set.fresh = 0;
-		for (int s = 0; s < 2; s++) { set.side = s; set.mr[s] = 1; set.ch[s] = s ? 249 : chCount - 1; if (!scanNext(1)) set.ch[s] = 0; }
+		for (int s = 0; s < 2; s++) { set.side = s; set.mr[s] = 1; set.ch[s] = s ? 249 : NCH - 1; if (!scanNext(1)) set.ch[s] = 0; }
 		set.side = side;
 	}
 	loadSide(0);

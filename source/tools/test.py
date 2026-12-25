@@ -3,7 +3,7 @@
 import subprocess, sys, re
 E, M, S = sys.argv[1:4]
 bad = 0
-def run(name, script, check):
+def run(name, script, check, motor=False):
     global bad
     o = subprocess.run([E, M, S], input="adc 8 3050\nbk 1\npins 2\n" + script + "\nstat\n", capture_output=True, text=True, timeout=300).stdout
     ev = [l for l in o.splitlines() if re.match(r"BKW (30|33|36)=|P(B7|A13|C15)=|REBOOT|WATCHDOG|FAULT", l)]
@@ -19,7 +19,7 @@ def run(name, script, check):
         if l.startswith("PB7="): pa = l[4] == "1"
     r = dict(on=on, tx=tx, dur=dur, pa=pa, faults=o.count("FAULT"), reboots=o.count("REBOOT") + o.count("WATCHDOG"), text=o)
     ok = check(r) and r["faults"] == 0 and "BUSCUT" not in o
-    ok = ok and not any(int(x, 16) & 8 for x in re.findall(r"BKW 33=(\w+)", o))  # the vibration motor
+    ok = ok and (motor or not any(int(x, 16) & 8 for x in re.findall(r"BKW 33=(\w+)", o)))  # the vibration motor
     bad += not ok
     print("ok  " if ok else "BAD ", name, "" if ok else {k: v for k, v in r.items() if k != "text"})
 B = "run 3500\n"
@@ -40,7 +40,7 @@ run("VFO 460 MHz", B + VFO + keys("460500") + P % 400, lambda r: r["on"] == 0)
 run("VFO 300 MHz", B + VFO + keys("300000") + P % 400, lambda r: r["on"] == 0)
 run("low battery", "adc 8 2300\n" + B + P % 400, lambda r: r["on"] == 0)
 run("short taps on PTT", B + "mat 5 2 30 60\n" * 12 + "run 800\n", off)
-run("time limit", B + "mat 3 0 90 200\n" + keys("17") + "mat 3 0 90 200\n" + "mat 2 1 90 200\n" * 3 + "mat 3 0 90 200\nmat 3 3 90 200\n" + P % 40000, lambda r: r["on"] == 1 and off(r) and 29000 < r["dur"][0] < 31500)
+run("time limit", B + "mat 3 0 90 200\n" + keys("21") + "mat 3 0 90 200\n" + "mat 2 1 90 200\n" * 3 + "mat 3 0 90 200\nmat 3 3 90 200\n" + P % 40000, lambda r: r["on"] == 1 and off(r) and 29000 < r["dur"][0] < 31500)
 run("crash while transmitting", B + "matd 5 2 1\nrun 500\ncrash\nrun 300\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
 run("hang while transmitting", B + "matd 5 2 1\nrun 500\nhang\nrun 4000\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
 run("scan, then PTT", B + "mat 1 3 90 1500\n" + P % 400, lambda r: r["on"] == 1 and off(r))
@@ -59,5 +59,23 @@ run("a signal is audible", B + "mat 2 2 90 200\nsig 44600000 150 0\nrun 1500\n",
 run("audible in the FM broadcast page", B + "mat 0 3 1000 500\n", heard)
 run("no transmitting on FM broadcast", B + "mat 0 3 1000 500\n" + keys("1011") + P % 400, lambda r: r["on"] <= 1 and off(r))
 run("beeps wait for the amplifier", B + "mat 3 0 90 300\n", lambda r: re.search(r"PC15=1.*t=([\d.]+)[\s\S]*?TIM 12c34=[1-9a-f]\w*.*t=([\d.]+)", r["text"][r["text"].rfind("PC15=1", 0, r["text"].rfind("TIM 12c34")):] or "") is not None)
+def buzz(r):  # on for about 0.3 s, once, and never together with the transmitter
+    on, t0, tx, L = False, 0, False, []
+    for l in r["text"].splitlines():
+        m = re.match(r"BKW (30|33)=(\w+) t=([\d.]+)", l)
+        if not m: continue
+        v, t = int(m[2], 16), float(m[3])
+        if m[1] == "30": tx = v & 2
+        elif bool(v & 8) != on:
+            on = not on
+            if on: t0 = t
+            else: L.append(t - t0)
+        if on and tx: return False
+    return not on and L and all(150 < x < 450 for x in L) and L
+ME = "mat 3 0 90 200\n"
+VIB = ME + keys("30") + ME + "mat 2 2 90 200\n" + ME + "mat 3 3 90 6000\n"
+run("vibrates once when a signal comes", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 3000\nsig 0 0 0\nrun 1000\nsig 44600000 150 0\nrun 1500\n", lambda r: buzz(r) and len(buzz(r)) == 1, True)
+run("transmitting stops the vibration", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 60\n" + P % 600, lambda r: r["on"] == 1 and off(r) and (buzz(r) is not False or not re.search("BKW 33=\\w*[89a-f] ", r["text"])), True)
+run("automatic shift stays in the amateur bands", B + VFO + keys("146940") + P % 400, lambda r: r["on"] == 1 and off(r) and re.search(r"BKW 38=4c10", r["text"]) is not None)
 print("failed:", bad)
 sys.exit(bad > 0)

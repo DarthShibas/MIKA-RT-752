@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v0.5 for the Radtel RT-752
+# MIKA v0.6 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,14 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v0.6
+- 999 channels instead of 512. They are in a part of the memory chip that the factory's firmware doesn't use; on the first start
+  the channels are copied, and the factory's own lists stay as they are
+- Ten zones with names. Knob, round pad, channel list and scan stay inside the chosen one. Hold the right yellow key for the next
+- Scan resumes after the signal, after 5 seconds, or stays (menu 16)
+- Vibration when a signal comes after a quiet time (menu 30), off as standard
+- Automatic repeater shift in the VFO by the US band plan (menu 9)
 
 ## New in v0.5
 - **Audio.** v0.1 to v0.4 never switched on the radio chip's audio output, so nothing was heard. The emulator now checks for it
@@ -18,7 +26,7 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 ## New in v0.4
 You choose what the buttons do: press and hold of the side keys, * and A/B, and hold of MODE and 0 to 9. UP and DOWN can be
-swapped and the knob reversed. On the radio in the menu from 29 on, or on the Buttons page of KITSUNE CPS 2.8, which also has
+swapped and the knob reversed. On the radio in the menu from 29 on, or on the Buttons page of KITSUNE CPS 2.10, which also has
 all the other settings now. Settings and channels from v0.3 stay.
 
 ## Repaired in v0.3
@@ -27,9 +35,8 @@ motor hangs on a switch line that was held on. Both are fixed, and the emulator 
 **To install over v0.1 or v0.2: switch off, hold PTT and both side keys, switch on, let go, then choose Install.**
 
 ## What's in it
-- **One list of 512 channels** for both sides: A and B can each be on any of them. The channels that are on the radio stay where
-  they are: 1-250 were side A, 251-500 side B, and 501-512 use the free room behind the two lists. If something else is stored
-  there, it is left alone and the list has 500
+- **One list of 999 channels** for both sides: A and B can each be on any of them. The channels that were on the radio keep
+  their numbers: 1-250 were side A, 251-500 side B. Radtel's own firmware still finds its lists as they were
 - **Channel list** on the screen, channel names that can be typed on the radio, saving to the first free channel
 - **Spectrum** of one whole band: 10 m, 6 m, aircraft, 2 m, two emergency service bands, weather, 1.25 m, 70 cm, GMRS. UP and DOWN go
   from signal to signal, not to noise, and play what is there
@@ -54,7 +61,7 @@ Vibration, voice prompts, recording, VOX, FM broadcast. There is no scrambler: i
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v0.5**. No keys to hold.
+full backup, then choose **Install MIKA v0.6**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.
@@ -62,14 +69,14 @@ the update mode. It is never overwritten, so an update can always be repeated.
 **Going back:** in the same place, choose **Install another .bin** and take your full backup.
 
 ## Keys
-These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 29 on change most of them.
+These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 34 on change most of them.
 
 | Key | Press | Hold |
 |---|---|---|
 | Top left (one bar) | Menu | List of what the keys do when held |
 | Top right (two bars) | Back; channels or VFO | DTMF code |
 | Yellow left | Channel list | FM broadcast |
-| Yellow right | Switch between A and B | Power |
+| Yellow right | Switch between A and B | Next zone |
 | Round pad, knob | Channel or frequency | Keeps going |
 | * | Scan | Lock the keys |
 | # | Channels or VFO | Listen on the repeater's input |
