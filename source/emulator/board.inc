@@ -7,7 +7,11 @@ static u32 adcv(int ch){return adcval[ch];} static bool extip(void){return 0;} s
 static u8 spirx; static int sfn; static u8 sfcmd,sfpg[256]; static u32 sfaddr; static int sfpn; static bool sfwel; static long sferase,sfprog,spin;
 static u16 bk[128];static int bkn;static u32 bksh;static u8 bkaddr;static u16 bkout;static bool bksda;static long bkw,bkr;
 static u32 sigf;static int sigr=250,sigtone,micv;
-static u16 bkread(int r){static u32 x;x=x*1103515245+12345;u32 fq=bk[0x38]|(u32)bk[0x39]<<16;bool on=sigf&&fq==sigf;switch(r){case 0x0c:return (on?2:0)|sigtone;case 0x67:return on?sigr:60+(x>>28);case 0x65:return on?20:90;case 0x63:return on?5:70;case 0x64:return micv;}return bk[r];}
+static u32 sigs[8][2];static int nsig,spikes;static u32 cpf;static u16 cpt=0x8000,cpd=0x8000,cpd2;	/* more signals, noise peaks, and what the frequency counter finds */
+static u16 bkread(int r){static u32 x;x=x*1103515245+12345;u32 fq=bk[0x38]|(u32)bk[0x39]<<16;bool on=sigf&&fq==sigf;int lv=on?sigr:0;
+ for(int i=0;i<nsig;i++){u32 d=fq>sigs[i][0]?fq-sigs[i][0]:sigs[i][0]-fq;if(d<900){int v=sigs[i][1]-d/12;if(v>lv)lv=v;}}on=lv>0;
+ switch(r){case 0x0c:return (on?2:0)|sigtone;case 0x67:{int n=60+(x>>28);if(spikes&&(x>>8)%spikes==0)n+=60;return lv>n?lv:n;}case 0x65:return on?20:90;case 0x63:return on?5:70;case 0x64:return micv;
+ case 0x0d:return !(bk[0x32]&1)?0x8000:cpf?cpf>>16:(x>>20&0x7ff);case 0x0e:return cpf?cpf+(x>>30):x>>9;case 0x68:return cpt;case 0x69:return cpd;case 0x6a:return cpd2;}return bk[r];}
 static void bkedge(int sda){bkn++;if(bkn<=8){bksh=bksh<<1|sda;if(bkn==8){bkaddr=bksh;if(bkaddr&0x80){bkout=bkread(bkaddr&127);bkr++;if(bklog>1)printf("BKR %02x=%04x t=%.2f lr=%05x\n",bkaddr&127,bkout,T(),R[14]&0xfffff);}bksh=0;}}
  else if(!(bkaddr&0x80)){bksh=bksh<<1|sda;if(bkn==24){bk[bkaddr&127]=bksh;bkw++;if(bklog)printf("BKW %02x=%04x t=%.2f\n",bkaddr,bksh&0xffff,T());}}}
 static u32 pinin[6]={0xffff,0xffff,0xffff,0,0,0xffff};

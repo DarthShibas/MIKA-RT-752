@@ -1,22 +1,28 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v0.1 for the Radtel RT-752
+# MIKA v0.2 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
-> **First test version. It has run in an emulator only, not yet on a real radio.** Make the full backup first: it brings the old
+> **Test version. It has run in an emulator only, not yet on a real radio.** Make the full backup first: it brings the old
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
-![Start, transmitting, spectrum, and the twelve themes](images/screens.png)
+![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
 
 ## What's in it
-- Both sides on one screen: big frequency, name, tone, shift, power and signal meter. Receiving is green, transmitting red
-- Twelve color themes, the same as on the other MIKA radio, with Night Red and Night Green
-- Uses the 2 x 250 channels that are already on the radio
-- FM wide and narrow, AM on the air band, 18 to 580 MHz receive
-- CTCSS and DCS, repeater shift, three power levels, dual watch, scan
-- Spectrum with waterfall, 200 kHz to 8 MHz wide
-- Battery percentage and voltage, transmit time limit, busy lock, quiet tail, key lock, side key functions, PTT for side B
+- **One list of 512 channels** for both sides: A and B can each be on any of them. The channels that are on the radio stay where
+  they are: 1-250 were side A, 251-500 side B, and 501-512 use the free room behind the two lists. If something else is stored
+  there, it is left alone and the list has 500
+- **Channel list** on the screen, channel names that can be typed on the radio, saving to the first free channel
+- **Spectrum** of one whole band: 10 m, 6 m, aircraft, 2 m, two emergency service bands, weather, 1.25 m, 70 cm, GMRS. UP and DOWN go
+  from signal to signal, not to noise, and play what is there
+- **Weather radio:** finds the strongest NOAA channel. *Alert only* stays silent until the 1050 Hz alert tone; *Weather alert* in
+  the menu checks for it every few seconds while the radio does its normal work
+- **Copy frequency:** finds the frequency and the CTCSS or DCS tone of a radio that transmits close by
+- **Last heard**, listening on a repeater's input, DTMF codes, roger beep, five microphone levels
+- Both sides on one screen, S meter, transmit clock, five brightness levels, twelve color themes, and a very dim standby screen in white
+- FM wide and narrow, AM on the air band, 18 to 580 MHz receive, CTCSS and DCS, repeater shift, three power levels, dual watch, scan
+- Menu time out, battery saver, transmit time limit, busy lock, quiet tail, key lock, side key functions, PTT for side B
 
 ## Transmitting
 - The VFO transmits in 144-148 and 420-450 MHz only. Channels may use 136-174 and 400-480 MHz
@@ -27,11 +33,11 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 Transmit only where you are licensed to.
 
 ## Not in it yet
-Voice prompts, recording, VOX, DTMF, scrambler, compander, vibration, frequency copy, busy lamp settings, dimming the light.
+Vibration, voice prompts, recording, VOX, FM broadcast. There is no scrambler: it isn't allowed on the amateur bands.
 
 ## Install
-Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 1.9 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v0.1**. No keys to hold.
+Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
+full backup, then choose **Install MIKA v0.2**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.
@@ -41,19 +47,27 @@ the update mode. It is never overwritten, so an update can always be repeated.
 ## Keys
 | Key | | Held down | |
 |---|---|---|---|
-| UP, DOWN, knob | Channel or frequency | 1 | Scan |
-| 0-9 | Channel number, or frequency in kHz (146520) | 2 | Spectrum |
-| MODE | Channels or VFO; also EXIT | 4 | Power |
-| A/B | Other side | 5 | Monitor |
-| MENU | Menu | 7 | Night Red |
-| * | Scan | 8 | Next theme |
-| Side keys | Monitor, Scan (menu 20 and 21) | # | Lock |
+| UP, DOWN, knob | Channel or frequency | 0 | Channel list |
+| 0-9 | Channel number, or frequency in kHz (146520) | 1 | Scan |
+| MODE | Channels or VFO; also back | 2 | Spectrum |
+| A/B | Other side | 3 | Copy frequency |
+| MENU | Menu | 4 | Power |
+| * | Scan | 5 | Monitor |
+| Side keys | Monitor, Scan (menu 29 and 30) | 6 | Last heard |
+| | | 7, 8 | Night Red, next theme |
+| | | 9 | Weather |
+| | | * | Listen on the repeater's input |
+| | | MODE | DTMF code |
+| | | MENU | This list, on the screen |
+| | | # | Lock |
 
-In the spectrum: UP and DOWN move, 1 and 3 change the width, MENU tunes to the strongest signal, MODE leaves.
+In the spectrum: UP and DOWN go to the next signal, 2 and 5 change the band, 6 and 9 the level a signal must have, 3 FM or AM,
+7 lets go of a signal, MENU takes it along, MODE leaves.
 
 ## Build
 `source/build.sh` makes the same file as in `firmware/`, byte for byte, with clang 18. `source/emulator` runs a firmware image on
-the computer; `source/tools/test.py` checks the transmitter's safety rules with it. The emulator needs a full backup of a radio.
+the computer; `source/tools/test.py` checks the transmitter's safety rules with it. The emulator needs a full backup of a radio, or
+a stand-in with calibration values at 0x2200 and channels at 0x8000 of the 4 MB file.
 
 ## License
 Apache License 2.0. See `LICENSE` and `NOTICE.txt`.

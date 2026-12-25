@@ -69,7 +69,7 @@ void hwInit(void)
 	R32(TIM1 + 0x18) = 0x68;
 	R32(TIM1 + 0x44) = 0x8000;
 	R32(TIM1 + 0x28) = 23;	/* 1 MHz */
-	R32(0xE000E014) = 24000 - 1;
+	R32(0xE000E014) = 6000 - 1;	/* 4 kHz: four ticks are a millisecond */
 	R32(0xE000E018) = 0;
 	R32(0xE000E010) = 7;
 	R32(0xE000E100) = 1u << 27;
@@ -270,11 +270,14 @@ void reboot(void)
 	for (;;) ;
 }
 static void crash(void) { reboot(); }
+volatile u8 lightDuty;	/* 0-16 */
 volatile u8 keyQ[16], keyW;	/* keys as they change, seen by the clock interrupt: none is lost while drawing */
 volatile u8 keyNow = KNONE;
 static void sysTick(void)
 {
-	static u8 last = KNONE, n;
+	static u8 last = KNONE, n, sub;
+	if (++sub & 15) { if ((sub & 15) == lightDuty) LO(LIGHT); } else if (lightDuty) HI(LIGHT); else LO(LIGHT);	/* 250 times a second */
+	if (sub & 3) return;
 	ms++;
 	if (ms & 7) return;
 	u8 k = keyScan();

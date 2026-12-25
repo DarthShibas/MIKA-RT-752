@@ -9,6 +9,9 @@ int main(int c,char**v){ // emu mcu128k.bin spi4m.bin < script   (mcu file may b
     else if(!strcmp(a[0],"shot"))shot(a[1]);
     else if(!strcmp(a[0],"mat")){int k=atoi(a[1]),r=atoi(a[2]);mat[k]|=1<<r;run(n>3?atof(a[3]):120);mat[k]=0;run(n>4?atof(a[4]):250);}
     else if(!strcmp(a[0],"sig")){sigf=strtoul(a[1],0,0);if(n>2)sigr=atoi(a[2]);if(n>3)sigtone=strtoul(a[3],0,0);}
+    else if(!strcmp(a[0],"also")){if(n<2)nsig=0;else if(nsig<8){sigs[nsig][0]=strtoul(a[1],0,0);sigs[nsig++][1]=atoi(a[2]);}}
+    else if(!strcmp(a[0],"spikes"))spikes=atoi(a[1]);
+    else if(!strcmp(a[0],"copy")){cpf=strtoul(a[1],0,0);cpt=n>2?strtoul(a[2],0,0):0x8000;cpd=n>3?strtoul(a[3],0,0):0x8000;cpd2=n>4?strtoul(a[4],0,0):0;}
     else if(!strcmp(a[0],"setreg"))bk[strtoul(a[1],0,16)]=strtoul(a[2],0,16);
     else if(!strcmp(a[0],"adc"))adcval[atoi(a[1])]=atoi(a[2]);
     else if(!strcmp(a[0],"matd")){int k=atoi(a[1]),r=atoi(a[2]);if(atoi(a[3]))mat[k]|=1<<r;else mat[k]&=~(1<<r);}

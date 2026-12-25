@@ -50,7 +50,7 @@ static inline void lcdPx(u16 c)
 void lcdEnd(void);
 u16 adc(int ch);
 int keyScan(void);
-extern volatile u8 keyQ[16], keyW, keyNow;
+extern volatile u8 keyQ[16], keyW, keyNow, lightDuty;
 void toneOut(u32 hz);
 void reboot(void);
 void uartTx(u8 b);
