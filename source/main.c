@@ -5,8 +5,8 @@
 
 /* ================= settings and channels ================= */
 enum { S_SQL, S_STEP, S_DUAL, S_THEME, S_LIGHT, S_BEEP, S_TOT, S_BUSY, S_SK1, S_SK2, S_SHOW, S_TAIL, S_MIC, S_ROGER, S_SAVER, S_BRIGHT, S_DIM, S_LAMP, S_WX, S_MENU, S_UD, S_KNOB, S_N };
-enum { H_0, H_S1 = 10, H_S2, H_STAR, H_AB, H_MODE, H_HELD, H_PSTAR = H_HELD, H_PAB, H_N };	/* buttons: held down, then two that are pressed */
-#define NACT 18
+enum { H_0, H_S1 = 10, H_S2, H_HASH, H_R, H_MODE, H_L, H_HELD, H_PSTAR = H_HELD, H_PR, H_PHASH, H_PL, H_N };	/* buttons: held down, then four that are pressed. L and R: the yellow keys */
+#define NACT 19
 typedef struct {	/* 24 bytes; frequencies in 10 Hz */
 	u32 rx, tx;
 	u16 rxt, txt;	/* 0xFFFF none, up to 2541 CTCSS in 0.1 Hz, then DCS */
@@ -20,7 +20,8 @@ typedef struct {
 	u8 mr[2], side, fresh, wx, spare;	/* channel mode, selected side, first start, weather channel */
 	Chan vfo[2];
 	char dtmf[18];
-	u8 k[18];	/* what the buttons do; v0.3 has its checksum here */
+	u8 k[24];	/* what the buttons do; v0.3 has its checksum here, v0.4 behind 18 of them */
+	u16 fm, fmP[10];	/* FM broadcast: last one and presets, in 100 kHz */
 	u16 sum;
 } Set;
 #define OLDSET offsetof(Set, k)
@@ -38,7 +39,7 @@ static struct { u8 sec[4096]; } big __attribute__((aligned(4)));	/* one flash se
 
 static const u32 steps[] = { 250, 500, 625, 833, 1000, 1250, 2500, 5000, 10000, 100000 };	/* 10 Hz */
 static const u8 limits[S_N] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1 };
-static const u8 keyDef[H_N] = { 9, 2, 3, 10, 5, 1, 11, 8, 7, 12, 1, 1, 13, 0, 14, 2, 6 };
+static const u8 keyDef[H_N] = { 18, 2, 3, 10, 5, 1, 11, 8, 7, 12, 1, 1, 13, 5, 14, 18, 2, 6, 16, 9 };
 
 static u16 sum16(const u8 *p, u32 n) { u16 s = 0x5AA5; while (n--) s = (u16)(s << 1 | s >> 15) + *p++; return s; }
 static u32 bcd(const u8 *p)
@@ -132,11 +133,20 @@ static void setLoad(void)
 	bool ok = false;
 	for (int i = 0; i < 2; i++) {
 		sfRead(SETA + i * 0x1000, &t, sizeof t);
-		if (t.magic == 0x4D4B3736 && (t.k[0] | t.k[1] << 8) == sum16((u8 *)&t, OLDSET)) {	/* v0.2 and v0.3: no buttons yet */
+		if (t.magic == 0x4D4B3738 && (t.k[18] | t.k[19] << 8) == sum16((u8 *)&t, OLDSET + 18)) {	/* v0.4: keep the buttons that were changed */
+			static const u8 od[17] = { 9, 2, 3, 10, 5, 1, 11, 8, 7, 12, 1, 1, 13, 0, 14, 2, 6 };
+			u8 o[17];
+			memcpy(o, t.k, 17);
+			memset(t.k, 0, sizeof t - OLDSET);
+			memcpy(t.k, keyDef, H_N);
+			for (int j = 0; j < 17; j++) if (o[j] != od[j]) t.k[j < 15 ? j : j + 1] = o[j];
+			setDirty = 1;
+		} else if (t.magic == 0x4D4B3736 && (t.k[0] | t.k[1] << 8) == sum16((u8 *)&t, OLDSET)) {	/* v0.2 and v0.3: no buttons yet */
+			memset(t.k, 0, sizeof t - OLDSET);
 			memcpy(t.k, keyDef, H_N);
 			t.v[S_UD] = t.v[S_KNOB] = 0;
 			setDirty = 1;
-		} else if (t.magic != 0x4D4B3738 || t.sum != sum16((u8 *)&t, offsetof(Set, sum))) continue;
+		} else if (t.magic != 0x4D4B3739 || t.sum != sum16((u8 *)&t, offsetof(Set, sum))) continue;
 		if ((!ok || (int16_t)(t.seq - set.seq) > 0)) { set = t; ok = true; }
 	}
 	if (!ok) {
@@ -156,12 +166,14 @@ static void setLoad(void)
 			for (int s = 0; s < 2; s++) { set.mr[s] = o.mr[s]; set.ch[s] = o.ch[s] + s * 250; set.vfo[s] = o.vfo[s]; }
 		}
 	}
-	set.magic = 0x4D4B3738;
+	set.magic = 0x4D4B3739;
 	if (!ok) setDirty = 1;
 	set.dtmf[16] = 0;
 	if (set.wx > 6) set.wx = 0;
 	for (int i = 0; i < S_N; i++) if (set.v[i] > limits[i]) set.v[i] = 0;
 	for (int i = 0; i < H_N; i++) if (set.k[i] >= NACT || set.k[i] == 4) set.k[i] = keyDef[i];
+	if (set.fm < 875 || set.fm > 1080) set.fm = 1000;
+	for (int i = 0; i < 10; i++) if (set.fmP[i] < 875 || set.fmP[i] > 1080) set.fmP[i] = 0;
 	for (int s = 0; s < 2; s++) {
 		set.mr[s] &= 1;
 		if (set.ch[s] >= chCount) set.ch[s] = 0;
@@ -303,10 +315,13 @@ static void loadSide(int s)
 	if (set.mr[s] && !chRead(set.ch[s], &cur[s], name[s])) set.mr[s] = 0;
 	if (!set.mr[s]) cur[s] = set.vfo[s];
 }
+static u32 ampAt;
 static void beep(u32 hz, u32 t)
 {
 	if (!set.v[S_BEEP] || txOn) return;
+	if (!audio && ms - ampAt > 80) { HI(AMP); wait(35); }	/* the amplifier needs a moment to wake up */
 	HI(AMP);
+	ampAt = ms + t;
 	toneOut(hz);
 	wait(t);
 	toneOut(0);
@@ -421,6 +436,7 @@ static void txEnd(void)
 }
 static void audioOn(void)
 {
+	rfWrite(0x30, 0xBFF1);	/* with bit 9: the chip's audio output stage. Without it everything stays silent */
 	rfWrite(0x47, amNow ? 0x6740 : 0x6142);
 	HI(AMP);
 	if (set.v[S_LAMP]) LO(LED_RX);
@@ -946,8 +962,8 @@ enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_SAVE, M_NAME
 static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Save to channel", "Channel name",
 	"Delete channel", "In scan", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
 	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Key beep", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob",
-	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold *", "Hold A/B", "Hold MODE",
-	"Press *", "Press A/B", "Update mode", "About" };
+	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold #", "Hold yellow right", "Hold MODE", "Hold yellow left",
+	"Press *", "Press yellow right", "Press #", "Press yellow left", "Update mode", "About" };
 static const u8 mSet[M_N] = { S_SQL + 1, S_STEP + 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, S_DUAL + 1, S_WX + 1, S_BUSY + 1, S_TAIL + 1, S_TOT + 1, S_MIC + 1, S_ROGER + 1,
 	S_THEME + 1, S_BRIGHT + 1, S_LIGHT + 1, S_DIM + 1, S_LAMP + 1, S_BEEP + 1, S_MENU + 1, S_SAVER + 1, S_SHOW + 1, S_SK1 + 1, S_SK2 + 1, S_UD + 1, S_KNOB + 1 };
 #define ISKEY(i) ((i) >= M_KEY && (i) < M_UPD)
@@ -1003,8 +1019,8 @@ static s32 mGet(int i)
 	default: return ISKEY(i) ? set.k[i - M_KEY] : set.v[mSet[i] - 1];
 	}
 }
-static const char *const keyActs[] = { "Nothing", "Monitor", "Scan", "Spectrum", "PTT on side B", "Power", "Side A/B", "Next theme", "Night Red",
-	"Channel list", "Copy frequency", "Last heard", "Weather", "Listen on input", "DTMF code", "Lock keys", "Channels / VFO", "Key list" };
+static const char *const keyActs[] = { "Nothing", "Monitor", "Scan", "Spectrum", "PTT on side B", "Power", "Switch A/B", "Next theme", "Night Red",
+	"Channel list", "Copy frequency", "Last heard", "Weather", "Listen on input", "DTMF code", "Lock keys", "Channels / VFO", "Key list", "FM broadcast" };
 static void mText(char *p, int i, s32 v)
 {
 	static const char *const light[] = { "Always", "5 s", "10 s", "20 s", "30 s", "60 s", "Off" };
@@ -1121,7 +1137,8 @@ static void menuKey(int k)
 }
 
 /* ================= pages: lists and tools ================= */
-enum { P_NONE, P_QUICK, P_LIST, P_HEARD, P_WX, P_COPY, P_DTMF, P_NAME };
+enum { P_NONE, P_QUICK, P_LIST, P_HEARD, P_WX, P_COPY, P_DTMF, P_NAME, P_FM };
+#define TUNED(p) ((p) == P_WX || (p) == P_COPY || (p) == P_FM)	/* pages that use the receiver themselves */
 static u8 page;
 static int li;			/* selected line or channel */
 static struct { u32 f, at; u16 ch; u8 lev; } heard[7];
@@ -1160,7 +1177,7 @@ static void leavePage(bool tune)
 	page = 0;
 	wxAlert = false;
 	redraw = true;
-	if (p == P_WX || p == P_COPY) {
+	if (TUNED(p)) {
 		rfWrite(0x32, 0x0244);
 		monitor = false;
 		loadSide(set.side);
@@ -1170,7 +1187,7 @@ static void leavePage(bool tune)
 static void openPage(int p);
 
 #define NQUICK H_HELD
-static const char *const hName[] = { "Side 1", "Side 2", "*", "A/B", "MODE" };
+static const char *const hName[] = { "Side 1", "Side 2", "#", "Yellow right", "MODE", "Yellow left" };
 
 static s32 listStep(s32 n, int d)	/* the next used channel, or -1 */
 {
@@ -1208,6 +1225,66 @@ static int wxBest(void)
 		if (v > top) { top = v; b = i; }
 	}
 	return b;
+}
+
+/* ---- FM broadcast ----
+ * There is no broadcast receiver in this radio: it is the normal one with its widest filter, and less gain because
+ * stations deviate far more than a two-way radio. */
+static void fmTune(int f)
+{
+	int s = set.side;
+	set.fm = f;
+	cur[s] = (Chan){ f * 10000u, f * 10000u, 0xFFFF, 0xFFFF, 1, 1, 0, 0, 1, { 0 } };
+	rfRx(s);
+	rfWrite(0x43, 0x7F28);
+	rfWrite(0x48, 0xB7BA);
+	monitor = true;	/* no squelch */
+	redraw = true;
+}
+static void fmSeek(int d)	/* to the next frequency that is stronger than its neighbours */
+{
+	int f = set.fm;
+	u32 a = 0, b = 999;
+	note = "Seeking...";
+	noteAt = ms;
+	drawNote();
+	for (int i = 0; i < 207; i++) {
+		f = (f - 875 + d + 206) % 206 + 875;
+		fmTune(f);
+		wait(30);
+		u32 v = (rfRead(0x67) & 0x1FF);
+		if (keyNow != KNONE && i > 6) break;
+		if (i > 1 && b >= 110 && b > a && b >= v + 4) { fmTune((f - 875 - d + 206) % 206 + 875); break; }
+		if (v != b) a = b;
+		b = v;
+	}
+	note = 0;
+}
+static int fmPre(void) { for (int i = 0; i < 10; i++) if (set.fmP[i] == set.fm) return i; return -1; }
+static void fmKey(int k, int d)
+{
+	int i = fmPre();
+	if (d) fmTune((set.fm - 875 + d + 206) % 206 + 875);
+	else if (k == KSTAR || k == KHASH) fmSeek(k == KSTAR ? 1 : -1);
+	else if (k == KAB || k == KX) {	/* presets */
+		int e = k == KAB ? 1 : 9;
+		if (i < 0) i = k == KAB ? 9 : 0;
+		for (int n = 0; n < 10; n++) { i = (i + e) % 10; if (set.fmP[i]) { fmTune(set.fmP[i]); break; } }
+	} else if (k == KMENU) {
+		if (i >= 0) { set.fmP[i] = 0; say("Preset removed"); }
+		else {
+			for (i = 0; i < 10 && set.fmP[i]; ) i++;
+			if (i < 10) { set.fmP[i] = set.fm; say("Preset saved"); } else say("Presets are full"); }
+	} else if (k <= K9) {
+		typed[typedN++] = '0' + k; typedAt = ms;
+		if (typedN == (typed[0] == '1' ? 4 : 3)) {
+			int f = 0;
+			for (i = 0; i < typedN; i++) f = f * 10 + typed[i] - '0';
+			typedN = 0;
+			if (f < 875 || f > 1080) say("87.5 to 108 MHz"); else fmTune(f);
+		}
+	}
+	touchSet();
 }
 
 /* ---- frequency copy ---- */
@@ -1363,6 +1440,24 @@ static void drawPage(void)
 		if (wxAlert) text(&FS, 14, 96, "the message comes now.", th[T_NAME], th[T_NAME]);
 		text(&FS, 14, 114, "* alert only   MODE back", th[T_INK], th[T_INK]);
 		break; }
+	case P_FM: {
+		int i = fmPre();
+		p = str(b, i < 0 ? "" : "PRESET ");
+		if (i >= 0) num(p, i + 1, 1);
+		head("FM BROADCAST", b);
+		setBg(14, 114, T_UP);
+		box(0, 14, 160, 114);
+		if (typedN) { for (i = 0; i < typedN; i++) b[i] = typed[i]; b[i] = '_'; b[i + 1] = 0; }
+		else { p = num(b, set.fm / 10, 1); *p++ = '.'; num(p, set.fm % 10, 1); }
+		text(&FB, 24, 30, b, GREEN, GREEN);
+		text(&FS, 118, 36, "MHz", th[T_INK], th[T_INK]);
+		box(14, 60, 132, 5);
+		fill(14, 62, 132, 2, th[T_NAME]);
+		fill(14 + (set.fm - 875) * 129 / 205, 58, 3, 10, th[T_ACC]);
+		text(&FS, 14, 76, "* # seek   0-9 MHz", th[T_NAME], th[T_NAME]);
+		text(&FS, 14, 89, "Yellow keys: presets", th[T_NAME], th[T_NAME]);
+		text(&FS, 14, 114, "MENU save   MODE back", th[T_INK], th[T_INK]);
+		break; }
 	case P_COPY:
 		head("COPY FREQUENCY", "");
 		setBg(14, 114, T_UP);
@@ -1446,7 +1541,8 @@ static void openPage(int p)
 		wxTune(b);
 		wxOnly = false;
 		touchSet();
-	} else if (p == P_COPY) cpStart();
+	} else if (p == P_FM) fmTune(set.fm);
+	else if (p == P_COPY) cpStart();
 	else if (p == P_NAME) {
 		memset(nm, ' ', 12);
 		for (int i = 0; i < 12 && name[s][i]; i++) nm[i] = name[s][i];
@@ -1494,7 +1590,7 @@ static void pageKey(int k)
 		return;
 	}
 	if (k == KEXIT || k == KS1 || k == KS2) { leavePage(true); return; }
-	if (k == KAB && page != P_WX && page != P_COPY) { set.side ^= 1; touchSet(); applySide(); if (page == P_DTMF) return; leavePage(true); return; }
+	if (k == KAB && !TUNED(page)) { set.side ^= 1; touchSet(); applySide(); if (page == P_DTMF) return; leavePage(true); return; }
 	switch (page) {
 	case P_QUICK:
 		if (d) li = (li + NQUICK - d) % NQUICK;
@@ -1544,6 +1640,7 @@ static void pageKey(int k)
 		else if (k == KMENU) { wxAlert = false; wxTune(set.wx); }
 		touchSet();
 		break;
+	case P_FM: fmKey(k, d); break;
 	case P_COPY:
 		if (k == K0) cpStart();
 		else if (cp.state == 2 && k == KMENU) {
@@ -1619,7 +1716,13 @@ static bool scanNext(int d)
 	return false;
 }
 static void stepKey(int d) { scanning = reverse = false; scanNext(d); touchSet(); applySide(); }
-static void onKey(int k, bool longPress);
+static void vfoKey(void)	/* channels or VFO */
+{
+	int s = set.side;
+	set.mr[s] ^= 1;
+	if (set.mr[s]) { loadSide(s); if (!set.mr[s] && !(set.mr[s] = scanNext(1))) say("No channels"); else set.mr[s] = 1; }
+	loadSide(s); touchSet(); applySide();
+}
 static void actKey(int a)
 {
 	int s = set.side;
@@ -1643,8 +1746,9 @@ static void actKey(int a)
 		reverse = !reverse; scanning = false; applySide(); break;
 	case 14: openPage(P_DTMF); break;
 	case 15: locked = true; say("Keys locked"); break;
-	case 16: onKey(KEXIT, false); return;
+	case 16: scanStop(); monitor = reverse = false; vfoKey(); return;
 	case 17: openPage(P_QUICK); return;
+	case 18: openPage(P_FM); break;
 	}
 	redraw = true;
 }
@@ -1678,8 +1782,8 @@ static void digit(int d)
 }
 static void onKey(int k, bool longPress)
 {
-	if (k == KHASH && longPress) { locked = !locked; say(locked ? "Keys locked" : "Unlocked"); return; }
-	if (locked && k < KS1) { say("Hold # to unlock"); return; }
+	if (k == KSTAR && longPress) { locked = !locked; say(locked ? "Keys locked" : "Unlocked"); return; }
+	if (locked && k < KS1) { say("Hold * to unlock"); return; }
 	if (specOn) { if (!longPress) specKey(k); return; }
 	if (menuOn) { if (!longPress) menuKey(k); return; }
 	if (page) { if (!longPress) pageKey(k); return; }
@@ -1687,8 +1791,9 @@ static void onKey(int k, bool longPress)
 		if (k <= K9) actKey(set.k[k]);
 		else if (k == KMENU) openPage(P_QUICK);
 		else if (k == KEXIT) actKey(set.k[H_MODE]);
-		else if (k == KSTAR) actKey(set.k[H_STAR]);
-		else if (k == KAB) actKey(set.k[H_AB]);
+		else if (k == KHASH) actKey(set.k[H_HASH]);
+		else if (k == KAB) actKey(set.k[H_R]);
+		else if (k == KX) actKey(set.k[H_L]);
 		else if (k == KS1 || k == KS2) actKey(set.k[k == KS1 ? H_S1 : H_S2]);
 		return;
 	}
@@ -1698,16 +1803,16 @@ static void onKey(int k, bool longPress)
 	case KUP: stepKey(1); break;
 	case KDOWN: stepKey(-1); break;
 	case KMENU: scanStop(); menuOn = true; editing = reverse = false; redraw = true; break;
-	case KAB: actKey(set.k[H_PAB]); break;
+	case KAB: actKey(set.k[H_PR]); break;
+	case KX: actKey(set.k[H_PL]); break;
+	case KHASH: actKey(set.k[H_PHASH]); break;
 	case KSTAR: actKey(set.k[H_PSTAR]); break;
 	case KS1: actKey(set.v[S_SK1]); break;
 	case KS2: actKey(set.v[S_SK2]); break;
 	case KEXIT:
 		if (scanning) { scanStop(); break; }
 		if (monitor || reverse) { bool v = reverse; monitor = reverse = false; if (v) applySide(); redraw = true; break; }
-		{ int s = set.side; set.mr[s] ^= 1;
-		if (set.mr[s]) { loadSide(s); if (!set.mr[s] && !(set.mr[s] = scanNext(1))) say("No channels"); else set.mr[s] = 1; }
-		loadSide(s); touchSet(); applySide(); }
+		vfoKey();
 	}
 }
 static bool pttWait;	/* released first, before it can transmit again */
@@ -1840,7 +1945,7 @@ alert:
 		redraw = true;
 	}
 	if (o) { scanAt = dualAt = ms; return; }
-	if (page == P_WX || page == P_COPY) return;
+	if (TUNED(page)) return;
 	bool quiet = ms - lostAt > 2000;	/* stay a moment after a signal */
 	if (scanning) {
 		if ((quiet || !rssi) && ms - scanAt > 60 && !(busyAt && ms - busyAt < 250)) {
@@ -1923,7 +2028,7 @@ int main(void)
 		static const u8 lt[] = { 0, 5, 10, 20, 30, 60, 1 };
 		if (lit && set.v[S_LIGHT] && !txOn && !audio && ms - keyAt > lt[set.v[S_LIGHT]] * 1000u) lightOut();
 		static const u8 mo[] = { 0, 10, 20, 30, 60 };
-		if ((menuOn || (page && page != P_WX && page != P_COPY)) && set.v[S_MENU] && ms - keyAt > mo[set.v[S_MENU]] * 1000u) {	/* nobody there: a change that wasn't confirmed is dropped */
+		if ((menuOn || (page && !TUNED(page))) && set.v[S_MENU] && ms - keyAt > mo[set.v[S_MENU]] * 1000u) {	/* nobody there: a change that wasn't confirmed is dropped */
 			if (menuOn) { if (editing) menuKey(KEXIT); menuOn = false; } else leavePage(true);
 			redraw = true;
 		}

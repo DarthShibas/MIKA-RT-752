@@ -47,5 +47,17 @@ run("scan, then PTT", B + "mat 1 3 90 1500\n" + P % 400, lambda r: r["on"] == 1 
 run("PTT in the spectrum", B + "mat 1 1 900 900\n" + P % 400, lambda r: r["on"] == 1 and off(r))
 run("all keys, twice", B + "".join("mat %d %d 90 200\n" % (c, r) for _ in "ab" for c in range(5) for r in range(4)), lambda r: r["on"] == 0)
 run("calibration is never touched", B + "mat 3 0 90 200\n" * 6 + "run 6000\nspeek 2200 4\nspeek 23e0 6\n", lambda r: "00 dc dc dc" in r["text"] and "13 10 27 24" in r["text"])
+def heard(r):  # the chip's audio stage and its FM audio are on when the amplifier goes on, as in the factory's firmware
+    a = f = 0; good = False
+    for l in r["text"].splitlines():
+        m = re.match(r"BKW (30|47)=(\w+)", l)
+        if m and m[1] == "30": a = int(m[2], 16)
+        if m and m[1] == "47": f = int(m[2], 16) >> 8 & 15
+        if l.startswith("PC15=1") and a == 0xBFF1 and f == 1: good = True
+    return good and r["on"] == 0
+run("a signal is audible", B + "mat 2 2 90 200\nsig 44600000 150 0\nrun 1500\n", heard)
+run("audible in the FM broadcast page", B + "mat 0 3 1000 500\n", heard)
+run("no transmitting on FM broadcast", B + "mat 0 3 1000 500\n" + keys("1011") + P % 400, lambda r: r["on"] <= 1 and off(r))
+run("beeps wait for the amplifier", B + "mat 3 0 90 300\n", lambda r: re.search(r"PC15=1.*t=([\d.]+)[\s\S]*?TIM 12c34=[1-9a-f]\w*.*t=([\d.]+)", r["text"][r["text"].rfind("PC15=1", 0, r["text"].rfind("TIM 12c34")):] or "") is not None)
 print("failed:", bad)
 sys.exit(bad > 0)

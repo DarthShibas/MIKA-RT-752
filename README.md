@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v0.4 for the Radtel RT-752
+# MIKA v0.5 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -9,9 +9,16 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
 
+## New in v0.5
+- **Audio.** v0.1 to v0.4 never switched on the radio chip's audio output, so nothing was heard. The emulator now checks for it
+- The keys match what is printed on them: hold * to lock, # for channels or VFO, the yellow keys for the channel list and A/B
+- LEFT on the round pad works like DOWN, RIGHT like UP
+- FM broadcast, 87.5 to 108 MHz, with seek and ten presets. The radio has no broadcast receiver: this is the normal one with
+  its widest filter, so stations can sound rough
+
 ## New in v0.4
 You choose what the buttons do: press and hold of the side keys, * and A/B, and hold of MODE and 0 to 9. UP and DOWN can be
-swapped and the knob reversed. On the radio in the menu from 29 on, or on the Buttons page of KITSUNE CPS 2.6, which also has
+swapped and the knob reversed. On the radio in the menu from 29 on, or on the Buttons page of KITSUNE CPS 2.8, which also has
 all the other settings now. Settings and channels from v0.3 stay.
 
 ## Repaired in v0.3
@@ -47,7 +54,7 @@ Vibration, voice prompts, recording, VOX, FM broadcast. There is no scrambler: i
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v0.4**. No keys to hold.
+full backup, then choose **Install MIKA v0.5**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.
@@ -55,23 +62,19 @@ the update mode. It is never overwritten, so an update can always be repeated.
 **Going back:** in the same place, choose **Install another .bin** and take your full backup.
 
 ## Keys
-These are the standard ones. What is held on a digit, MODE, * or a side key, and pressed on *, A/B or a side key, can be changed.
+These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 29 on change most of them.
 
-| Key | | Held down | |
-|---|---|---|---|
-| UP, DOWN, knob | Channel or frequency | 0 | Channel list |
-| 0-9 | Channel number, or frequency in kHz (146520) | 1 | Scan |
-| MODE | Channels or VFO; also back | 2 | Spectrum |
-| A/B | Other side | 3 | Copy frequency |
-| MENU | Menu | 4 | Power |
-| * | Scan | 5 | Monitor |
-| Side keys | Monitor, Scan (menu 29 and 30) | 6 | Last heard |
-| | | 7, 8 | Night Red, next theme |
-| | | 9 | Weather |
-| | | * | Listen on the repeater's input |
-| | | MODE | DTMF code |
-| | | MENU | This list, on the screen |
-| | | # | Lock |
+| Key | Press | Hold |
+|---|---|---|
+| Top left (one bar) | Menu | List of what the keys do when held |
+| Top right (two bars) | Back; channels or VFO | DTMF code |
+| Yellow left | Channel list | FM broadcast |
+| Yellow right | Switch between A and B | Power |
+| Round pad, knob | Channel or frequency | Keeps going |
+| * | Scan | Lock the keys |
+| # | Channels or VFO | Listen on the repeater's input |
+| Side keys | Monitor, Scan | Monitor |
+| 0-9 | Channel number, or frequency in kHz (146520) | 0 FM broadcast, 1 scan, 2 spectrum, 3 copy frequency, 4 power, 5 monitor, 6 last heard, 7 Night Red, 8 next theme, 9 weather |
 
 In the spectrum: UP and DOWN go to the next signal, 2 and 5 change the band, 6 and 9 the level a signal must have, 3 FM or AM,
 7 lets go of a signal, MENU takes it along, MODE leaves.

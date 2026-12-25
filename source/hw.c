@@ -206,7 +206,8 @@ u16 adc(int ch)
 int keyScan(void)
 {
 	static const u8 col[5] = { 0, 1, 2, 3, 11 };
-	static const u8 map[20] = { K4, K5, K6, K0, K1, K2, K3, KSTAR, KX, KDOWN, KUP, KAB, KMENU, K8, KUP, KEXIT, K7, K8, K9, KHASH };
+	/* the pad is UP, DOWN, LEFT (= DOWN) and RIGHT (= UP); KX and KAB are the yellow keys left and right of it */
+	static const u8 map[20] = { K4, K5, K6, K0, K1, K2, K3, KSTAR, KX, KDOWN, KUP, KAB, KMENU, KDOWN, KUP, KEXIT, K7, K8, K9, KHASH };
 	for (int c = 0; c < 5; c++) HI(PA, col[c]);
 	us(4);
 	if (!IN(PA, 6)) return KPTT;	/* these three have wires of their own */
