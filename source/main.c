@@ -56,14 +56,15 @@ static u32 bcd(const u8 *p)
 	}
 	return v;
 }
-static void toBcd(u8 *p, u32 v) { for (int i = 0; i < 4; i++) { u32 d = v % 100; v /= 100; p[i] = d / 10 << 4 | d % 10; } }
+static void toBcd(u8 *p, u32 v) { for (int i = 0; i < 4; i++) { u32 d = i < 3 ? v % 100 : v; v /= 100; p[i] = d / 10 << 4 | d % 10; } }
 
+static bool tunes(u32 f) { return (f >= 1800000 && f <= 66000000) || (f >= 84000000 && f <= 130000000); }	/* the radio chip's two ranges */
 static bool chRead(u32 c, Chan *k, char *nm)
 {
 	u8 b[32];
 	sfRead(chAddr(c), b, 32);
 	k->rx = bcd(b);
-	if (b[0] == 0xFF || k->rx < 1800000 || k->rx > 58000000) return false;
+	if (b[0] == 0xFF || !tunes(k->rx)) return false;
 	k->tx = bcd(b + 4);
 	if (!k->tx) k->tx = k->rx;
 	k->rxt = b[8] | b[9] << 8;
@@ -120,7 +121,7 @@ static void chInit(void)
 			sfRead(oldAddr(n), b, 32);
 			bool own = (b[19] & 0xF0) == 0xA0;
 			u32 f = b[0] == 0xFF ? 0 : bcd(b);
-			if (f < 1800000 || f > 58000000 || (n >= 500 && !own)) memset(b, 0xFF, 32); else b[17] = 0;
+			if (!tunes(f) || (n >= 500 && !own)) memset(b, 0xFF, 32); else b[17] = 0;
 		}
 		sfErase(CHAN + q * 4096);
 		sfWrite(CHAN + q * 4096, big.sec, 4096);
@@ -221,7 +222,7 @@ static void setLoad(void)
 	for (int s = 0; s < 2; s++) {
 		set.mr[s] &= 1;
 		if (set.ch[s] >= NCH) set.ch[s] = 0;
-		if (set.vfo[s].rx < 1800000 || set.vfo[s].rx > 58000000) set.vfo[s].rx = set.vfo[s].tx = 14652000;
+		if (!tunes(set.vfo[s].rx)) set.vfo[s].rx = set.vfo[s].tx = 14652000;
 	}
 	set.side &= 1;
 }
@@ -256,7 +257,7 @@ static u8 txPower(const Chan *k)	/* the seven channels between the repeater inpu
 {
 	return gmrs(k->tx) && k->tx >= 46755000 && (k->tx - 46755000) % 2500 ? 0 : k->pwr;
 }
-static bool ham(u32 f) { return (f >= 14400000 && f <= 14800000) || (f >= 42000000 && f <= 45000000); }
+static bool ham(u32 f) { return (f >= 14400000 && f <= 14800000) || (f >= 22200000 && f <= 22500000) || (f >= 42000000 && f <= 45000000); }
 
 /* Why this can't transmit, or 0. The VFO stays inside the US amateur bands and GMRS; a programmed channel may use the
  * ranges the power stages are made for. */
@@ -345,6 +346,7 @@ static void rfRx(int s)	/* receive on this side */
 	rfWrite(0x4A, amNow ? 0x5448 : 0x5430);
 	rfFreq(k->rx);
 	rfWrite(0x37, 0x9D1F);
+	rfWrite(0x7E, 0x303E);	/* automatic gain: the spectrum holds it */
 	rfWrite(0x32, 0x0244);
 	rfWrite(0x51, 0);
 	rfWrite(0x52, 0x128F);
@@ -795,21 +797,24 @@ static const Band bands[] = {
 	{ "10M HAM", 1, 0, 0, 500, 2800000, 2970000 },
 	{ "6M HAM", 1, 0, 2, 1000, 5000000, 5400000 },
 	{ "AIRCRAFT", 2, 1, 0, 2500, 11800000, 13700000 },
-	{ "2M HAM", 1, 1, 2, 2500, 14400000, 14800000 },
+	{ "2M HAM", 1, 1, 2, 1250, 14400000, 14800000 },
 	{ "EMERGENCY1", 1, 0, 1, 1250, 15080000, 15600000 },	/* police, fire, ambulance, local services */
 	{ "EMERGENCY2", 1, 0, 1, 1250, 15600000, 16202500 },
 	{ "WEATHER", 1, 1, 0, 2500, 16240000, 16255000 },
-	{ "1.25M HAM", 1, 1, 2, 2500, 22200000, 22500000 },
-	{ "70CM HAM", 1, 1, 1, 2500, 42000000, 45000000 },
+	{ "1.25M HAM", 1, 1, 2, 1250, 22200000, 22500000 },
+	{ "70CM HAM", 1, 1, 1, 2500, 42000000, 48000000 },
 	{ "GMRS", 1, 0, 0, 1250, 46255000, 46772500 },	/* only its 30 channels */
+	{ "33CM HAM", 1, 1, 1, 2500, 90200000, 92800000 },
+	{ "23CM HAM", 1, 1, 2, 5000, 124000000, 130000000 },
 };
 #define NBAND (int)(sizeof bands / sizeof bands[0])
 #define SPY 28
 #define SPH 62
 #define lvl big.sec	/* 0.5 dB, one per column */
 #define spt ((u16 *)(big.sec + 160))	/* strongest step of the column */
-static u8 bandNo = 3, specAm, specN, lvLo, lvHi, margin = 28, closeAt;
+static u8 bandNo = 3, specAm, specN, lvLo, lvHi, margin = 20, closeAt, dwell = 6, passNo, passes;
 static int specAt;	/* selected column */
+static int wish;	/* UP or DOWN pressed before there was a picture */
 static u16 specPts;
 static u32 specF;
 static bool held, listen, restart;
@@ -821,14 +826,55 @@ static void loadSide(int s);
 static void light(void);
 
 static u32 specFreq(int i) { const Band *b = &bands[bandNo]; u32 f = b->from + (u32)i * b->step; return b->from == 46255000 && i >= 15 ? f + 46755000 - 46273750 : f; }
-static u8 measure(u32 f, u32 t)
+#define redAt (big.sec + 480)	/* the red line, kept still during a sweep */
+static u8 level(void) { u16 v = rfRead(0x67) & 0x1FF; return v < 40 ? 0 : v > 295 ? 255 : v - 40; }
+static void tuneTo(u32 f) { rfFreq(f); rfWrite(0x30, 0); rfWrite(0x30, 0xBDF1); }
+/* The meter needs some milliseconds after every step before it shows the new frequency: see settle(). Then the average of two */
+static u8 measure(u32 f)
 {
-	rfFreq(f);
-	rfWrite(0x30, 0);
-	rfWrite(0x30, 0xBDF1);
-	wait(t);
-	u16 v = rfRead(0x67) & 0x1FF;
-	return v < 40 ? 0 : v > 295 ? 255 : v - 40;
+	tuneTo(f);
+	wait(dwell);
+	u32 v = level();
+	wait(1);
+	return (v + level() + 1) / 2;
+}
+static bool falls;	/* the meter comes down to the value after tuning, never up */
+static u8 look(int c, u32 f)	/* for the sweep: what is below the red line already needs no more time */
+{
+	if (!falls || specPts < 60 || !redAt[c]) return measure(f);
+	tuneTo(f);
+	wait(2);
+	for (int i = 3, low = 0; i <= dwell; i++) {
+		wait(1);
+		u8 v = level();
+		low = v < redAt[c] ? low + 1 : 0;
+		if (low == 2) return lvl[c] < redAt[c] ? lvl[c] : v;
+	}
+	u32 v = level();
+	wait(1);
+	return (v + level() + 1) / 2;
+}
+static void settle(void)	/* how long the meter needs on this band: watch it come to rest in three places */
+{
+	const Band *b = &bands[bandNo];
+	u8 t[3], v[32];
+	falls = true;
+	for (int k = 0; k < 3; k++) {
+		tuneTo(b->from + (b->to - b->from) / 4 * (k + 1));
+		for (int i = 0; i < 32; i++) { wait(1); v[i] = level(); }
+		int sum = 0, i;
+		for (i = 20; i < 32; i++) sum += v[i];
+		sum /= 12;
+		for (i = 17; i >= 0; i--) {	/* four at a time: noise is not a change */
+			int d = (v[i] + v[i + 1] + v[i + 2] + v[i + 3]) / 4 - sum;
+			if (d > 6 || d < -6) break;
+		}
+		t[k] = i + 3;
+		if ((v[1] + v[2] + v[3] + v[4]) / 4 + 6 < sum) falls = false;
+		feed();
+	}
+	u8 hi = t[0] > t[1] ? t[0] : t[1], lo = t[0] < t[1] ? t[0] : t[1], m = t[2] > hi ? hi : t[2] < lo ? lo : t[2];
+	dwell = m < 4 ? 4 : m > 16 ? 16 : m;
 }
 static u8 noise(int c)	/* around a column: the average of what is below the average there */
 {
@@ -841,7 +887,16 @@ static u8 noise(int c)	/* around a column: the average of what is below the aver
 	}
 	return avg;
 }
-static u8 limitAt(int c) { u32 v = noise(c) + margin; return v > 250 ? 250 : v; }
+static void redLine(bool all)
+{
+	for (int c = 0; c < specN; c++) {
+		int v = noise(c) + margin, d;
+		if (v > 250) v = 250;
+		d = v - redAt[c];
+		if (all || d > 4 || d < -4) redAt[c] = v;
+		if (!(c & 15)) feed();
+	}
+}
 static int specH(u8 v) { return v <= lvLo ? 0 : v >= lvHi ? SPH : (v - lvLo) * SPH / (lvHi - lvLo); }
 static u16 heat(u32 v)	/* 0-63 */
 {
@@ -849,7 +904,7 @@ static u16 heat(u32 v)	/* 0-63 */
 }
 static void specBar(int c)
 {
-	int x = c * 160 / specN, w = (c + 1) * 160 / specN - x, h = specH(lvl[c]), l = specH(limitAt(c));
+	int x = c * 160 / specN, w = (c + 1) * 160 / specN - x, h = specH(lvl[c]), l = specH(redAt[c]);
 	bool sel = c == specAt;
 	setBg(14, 114, T_UP);
 	lcdWin(x, SPY, w, SPH);
@@ -890,7 +945,7 @@ static void specPick(int c)
 	specBar(o);
 	specBar(c);
 }
-static void specTune(void) { mute(); rfPins(specF < 30000000 ? 0x22 : 0x12); rfWrite(0x43, bands[bandNo].wide ? 0x3028 : 0x3048); }
+static void specTune(void) { mute(); rfWrite(0x7E, 0xB03E); rfPins(specF < 30000000 ? 0x22 : 0x12); rfWrite(0x43, bands[bandNo].wide ? 0x3028 : 0x3048); }
 static void specStart(void)
 {
 	char b[24];
@@ -899,8 +954,9 @@ static void specStart(void)
 	specAm = d->am;
 	specPts = d->from == 46255000 ? 30 : (d->to - d->from) / d->step + 1;
 	specN = specPts < 160 ? specPts : 160;
-	for (int i = 0; i < specN; i++) { spt[i] = (u32)i * specPts / specN; lvl[i] = 0; }
+	for (int i = 0; i < specN; i++) { spt[i] = (u32)i * specPts / specN; lvl[i] = redAt[i] = 0; }
 	lvLo = 40; lvHi = 130;
+	passNo = wish = 0;
 	specAt = 0;
 	specF = d->from;
 	specTune();
@@ -911,6 +967,8 @@ static void specStart(void)
 	freq(b, d->to, 3); text(&FS, 158 - width(&FS, b), 14, b, th[T_INK], th[T_INK]);
 	text(&FS, 4, 116, "2/5 band  6/9 level  MENU take", th[T_NAME], th[T_NAME]);
 	specRead();
+	settle();
+	passes = specPts > 160 ? 1 + (u32)specPts * ((falls ? 5 : dwell) + 1) / 3000 : 1;	/* wide bands: a part of the steps in each sweep */
 }
 static bool specBreak(void)	/* true: stop what you are doing */
 {
@@ -921,11 +979,11 @@ static bool specBreak(void)	/* true: stop what you are doing */
 }
 static bool isSignal(int c)	/* not just a peak of the noise: it has to stay */
 {
-	u8 lim = limitAt(c);
+	u8 min = redAt[c];
 	u32 f = specFreq(spt[c]), sum = 0;
 	int i;
-	for (i = 0; i < 8; i++) { u8 v = measure(f, 5); sum += v; if (v + 12 < lim) break; }
-	if (i == 8 && sum / 8 + 4 >= lim) { closeAt = lim - 10; return true; }	/* 5 dB less keeps it open */
+	for (i = 0; i < 8; i++) { u8 v = measure(f); sum += v; if (v + 12 < min) break; }
+	if (i == 8 && sum / 8 + 4 >= min) { closeAt = min - 10; return true; }	/* 5 dB less keeps it open */
 	lvl[c] = sum / (i == 8 ? 8 : i + 1);
 	specBar(c);
 	return false;
@@ -933,12 +991,13 @@ static bool isSignal(int c)	/* not just a peak of the noise: it has to stay */
 static void nextSignal(int way)
 {
 	int c = specAt;
+	if (passNo <= (specPts > 160 ? passes : 0)) { wish = way; specState("SEARCH"); return; }
 	mute();
 	specState("SEARCH");
 	for (int n = 0; n < specN; n++) {
 		if (keyNow != KNONE) { specState(""); listen = held; return; }	/* another key: stop looking */
 		c = (c + specN + way) % specN;
-		if (lvl[c] >= limitAt(c) && (!c || lvl[c] >= lvl[c - 1]) && (c == specN - 1 || lvl[c] > lvl[c + 1]) && isSignal(c)) {
+		if (lvl[c] >= redAt[c] && (!c || lvl[c] >= lvl[c - 1]) && (c == specN - 1 || lvl[c] > lvl[c + 1]) && isSignal(c)) {
 			specPick(c);
 			held = listen = true;
 			return;
@@ -953,7 +1012,7 @@ static void center(void)	/* the steps can lie beside a signal: find its middle *
 	s32 r = b->raster * 250, sum = 0, w = 1;
 	if (!r) return;
 	for (int i = -4; i <= 4; i++) {
-		s32 o = i * (b->step / 5), v = measure(specF + o, 5) - closeAt;
+		s32 o = i * (b->step / 5), v = measure(specF + o) - closeAt;
 		if (v > 0) { w += v; sum += o * v; }
 	}
 	specF = (u32)((s32)specF + sum / w + r / 2) / r * r;
@@ -972,8 +1031,7 @@ static void listenTo(void)
 	specRead();
 	while (!specBreak() && held && quiet < 50) {	/* half a second of nothing ends it */
 		wait(10);
-		u16 v = rfRead(0x67) & 0x1FF;
-		v = v < 40 ? 0 : v > 295 ? 255 : v - 40;
+		u8 v = level();
 		quiet = v < closeAt ? quiet + 1 : 0;
 		if (++n == 16) { n = 0; lvl[specAt] = v; specBar(specAt); specRead(); }
 	}
@@ -982,40 +1040,59 @@ static void listenTo(void)
 	rxOpen = false;
 	specState(held ? "HOLD" : "");
 }
-static void specDone(int c, u8 v, u16 best)
+static void specDone(int c, int v, u16 best, bool first)
 {
-	lvl[c] = v;
+	int d = v - lvl[c];
+	lvl[c] = first ? v : d > 10 || d < -20 ? lvl[c] + d * 3 / 4 : lvl[c] + d / 3;	/* a signal shows at once, the noise stays calm */
 	if (!held || c != specAt) spt[c] = best;
 	specBar(c);
 }
+static bool specStep(void)	/* keys, and a held signal; true: leave the sweep */
+{
+	static u8 n;
+	if (specBreak() || (held && !(++n & 63) && measure(specF) >= closeAt + 6 && measure(specF) >= closeAt + 6)) {	/* there it is again */
+		if (!specOn || restart) return true;
+		if (!listen) listenTo();
+		while (listen && specOn && !restart) { center(); listenTo(); }
+	}
+	return !specOn || restart;
+}
 static void specSweep(void)
 {
-	int c = 0, best = 0, top = 0;
-	u8 peak = 0;
+	int top = 0;
 	if (restart) specStart();
-	for (int i = 0; i < specPts; i++) {
-		int now = (u32)i * specN / specPts;
-		if (now != c) { specDone(c, peak, best); c = now; peak = 0; best = i; }
-		u8 v = measure(specFreq(i), 3);
-		if (v > peak) { peak = v; best = i; }
-		if (specBreak()) {
-			if (!specOn || restart) return;
-			while (listen && specOn && !restart) { center(); listenTo(); }
-			if (!specOn || restart) return;
-		} else if (held && (i & 63) == 63 && measure(specF, 5) >= closeAt + 6 && measure(specF, 5) >= closeAt + 6) {	/* there it is again */
-			listenTo();
-			while (listen && specOn && !restart) { center(); listenTo(); }
-			if (!specOn || restart) return;
+	bool first = !passNo;
+	for (int c = 0; c < specN; c++) {
+		int from = (u32)c * specPts / specN, to = (u32)(c + 1) * specPts / specN, best = spt[c];
+		if (best < from || best >= to) best = from;
+		u8 peak = look(c, specFreq(best));	/* the strongest one so far, in every sweep */
+		if (specStep()) return;
+		for (int i = from + passNo % passes; i < to && (specPts <= 160 || !first); i += passes) {
+			if (i == best) continue;
+			u8 v = look(c, specFreq(i));
+			if (v > peak + 2) { peak = v; best = i; }
+			if (specStep()) return;
 		}
+		specDone(c, peak, best, first);
 	}
-	specDone(c, peak, best);
+	if (++passNo == 240) passNo = 120;
 	for (int i = 0; i < specN; i++) if (lvl[i] > lvl[top]) top = i;
-	int lo = noise(specN / 2), hi = lvl[top] + 8;
-	lvLo = lo > 8 ? lo - 8 : 0;
-	if (hi < lvLo + 80) hi = lvLo + 80;
-	lvHi = hi > 255 ? 255 : hi;
-	if (!held) { specAt = top; specF = specFreq(spt[top]); specRead(); }
+	redLine(first);
+	int lo = noise(specN / 2) - 8, hi = lvl[top] + 8;	/* the scale moves only when it has to */
+	if (lo < 0) lo = 0;
+	if (hi < lo + 80) hi = lo + 80;
+	if (hi > 255) hi = 255;
+	if (first || lo > lvLo + 8 || lo < lvLo - 8) lvLo = lo;
+	if (first || hi > lvHi || hi < lvHi - 16 || lvHi < lvLo + 60) lvHi = hi;
+	if (!held && (first || lvl[top] > lvl[specAt] + 6)) specAt = top;
+	if (!held) { specF = specFreq(spt[specAt]); specRead(); }
 	specBars();
+	if (wish && passNo > (specPts > 160 ? passes : 0)) {
+		int w = wish;
+		wish = 0;
+		nextSignal(w);
+		while (listen && specOn && !restart) { center(); listenTo(); }
+	}
 }
 static void specOpen(void)
 {
@@ -1537,7 +1614,7 @@ static void cpTask(void)	/* every 10 ms */
 		u16 h = rfRead(0x0D);
 		if (h & 0x8000) return;
 		u32 f = (u32)(h & 0x7FF) << 16 | rfRead(0x0E), d = f > cp.f ? f - cp.f : cp.f - f;
-		cp.hits = d < 100 && f >= 1800000 && f <= 58000000 ? cp.hits + 1 : 0;
+		cp.hits = d < 100 && tunes(f) ? cp.hits + 1 : 0;
 		cp.f = f;
 		rfWrite(0x32, 0x0244);
 		if (cp.hits >= 3) {
@@ -1966,8 +2043,9 @@ static bool scanNext(int d)
 		Chan *k = &set.vfo[s];
 		s32 off = (s32)(k->tx - k->rx);
 		k->rx = d > 0 ? (k->rx / st + 1) * st : (k->rx + st - 1) / st * st - st;
-		if (k->rx < 1800000) k->rx = 58000000 / st * st;
-		if (k->rx > 58000000) k->rx = (1800000 + st - 1) / st * st;
+		if (k->rx < 1800000) k->rx = 130000000 / st * st;
+		else if (k->rx > 130000000) k->rx = (1800000 + st - 1) / st * st;
+		else if (!tunes(k->rx)) k->rx = d > 0 ? (84000000 + st - 1) / st * st : 66000000 / st * st;
 		k->tx = set.v[S_ARS] ? autoTx(k->rx) : k->rx + off;
 		cur[s] = *k;
 		return true;
@@ -2062,7 +2140,7 @@ static void digit(int d)
 	} else {
 		v *= 100;	/* kHz to 10 Hz */
 		if (v % 1000 == 200 || v % 1000 == 700) v += 50;	/* 12.5 and 6.25 kHz channels end in 2.5 */
-		if (v < 1800000 || v > 58000000) { say("18 to 580 MHz"); return; }
+		if (!tunes(v)) { say("18-660, 840-1300"); return; }
 		Chan *k = &set.vfo[s];
 		k->rx = v;
 		k->tx = autoTx(v);
@@ -2253,8 +2331,7 @@ alert:
 			if (!scanNext(1)) { scanning = false; say("None to scan"); return; }
 			rfRx(set.side);
 			scanAt = ms;
-			static u8 c;
-			if (!(++c & 3) && !page) { drawSide(set.side); }
+			if (!page) drawSide(set.side);	/* every channel is shown; the receiver settles meanwhile */
 		}
 		return;
 	}

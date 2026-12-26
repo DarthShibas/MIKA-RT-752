@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v0.9 for the Radtel RT-752
+# MIKA v1.0 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,16 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v1.0
+
+- **Spectrum repaired.** It read the signal meter before the meter had settled on the new frequency, so the bars jumped. Now it
+  measures how long the meter needs on each band, holds the receiver's gain still, and the scale and the red line stand still too
+- The scan shows every channel. Before, it stopped at all of them but drew only every fourth one
+- The 70 cm band of the spectrum is 420 to 480 MHz. 33 cm and 23 cm are new
+- Transmits on 1.25 m, 222 to 225 MHz, with the VHF power stage, as Radtel's firmware does
+- Receives 18 to 660 and 840 to 1300 MHz, the radio chip's whole range. The radio is made for 136 to 174 and 400 to 480 MHz: expect
+  weaker reception elsewhere. Type 33 cm frequencies as usual; 23 cm comes from the spectrum (MENU) or a channel made in the CPS
 
 ## New in v0.9
 - **RDS** in the FM page: the station's name, its US call letters, the kind of program, and the text with the song or show
@@ -57,18 +67,19 @@ motor hangs on a switch line that was held on. Both are fixed, and the emulator 
 - **One list of 999 channels** for both sides: A and B can each be on any of them. The channels that were on the radio keep
   their numbers: 1-250 were side A, 251-500 side B. Radtel's own firmware still finds its lists as they were
 - **Channel list** on the screen, channel names that can be typed on the radio, saving to the first free channel
-- **Spectrum** of one whole band: 10 m, 6 m, aircraft, 2 m, two emergency service bands, weather, 1.25 m, 70 cm, GMRS. UP and DOWN go
+- **Spectrum** of one whole band: 10 m, 6 m, aircraft, 2 m, two emergency service bands, weather, 1.25 m, 70 cm, GMRS, 33 cm, 23 cm. UP and DOWN go
   from signal to signal, not to noise, and play what is there
 - **Weather radio:** finds the strongest NOAA channel. *Alert only* stays silent until the 1050 Hz alert tone; *Weather alert* in
   the menu checks for it every few seconds while the radio does its normal work
 - **Copy frequency:** finds the frequency and the CTCSS or DCS tone of a radio that transmits close by
 - **Last heard**, listening on a repeater's input, DTMF codes, roger beep, five microphone levels
 - Both sides on one screen, S meter, transmit clock, five brightness levels, twelve color themes, and a very dim standby screen in white
-- FM wide and narrow, AM on the air band, 18 to 580 MHz receive, CTCSS and DCS, repeater shift, three power levels, dual watch, scan
+- FM wide and narrow, AM on the air band, 18 to 660 and 840 to 1300 MHz receive, CTCSS and DCS, repeater shift, three power levels, dual watch, scan
 - Menu time out, battery saver, transmit time limit, busy lock, quiet tail, key lock, side key functions, PTT for side B
 
 ## Transmitting
-- The VFO transmits in 144-148 and 420-450 MHz only. Channels may use 136-174 and 400-480 MHz
+- The VFO transmits in 144-148, 222-225 and 420-450 MHz only. Channels may use 136-174, 222-225 and 400-480 MHz
+- 33 cm and 23 cm only receive
 - A channel saved on the radio outside the US amateur bands and GMRS is receive only. The CPS can change that
 - Never on the air band, in AM or on the US weather channels
 - If the program crashes or hangs, the transmitter goes off and the radio restarts (within 2 seconds)
@@ -80,7 +91,7 @@ Voice prompts, recording, VOX. There is no scrambler: it isn't allowed on the am
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v0.9**. No keys to hold.
+full backup, then choose **Install MIKA v1.0**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.

@@ -56,6 +56,12 @@ def heard(r):  # the chip's audio stage and its FM audio are on when the amplifi
         if l.startswith("PC15=1") and a == 0xBFF1 and f == 1: good = True
     return good and r["on"] == 0
 run("a signal is audible", B + "mat 2 2 90 200\nsig 44600000 150 0\nrun 1500\n", heard)
+run("VFO 223.500", B + VFO + keys("223500") + P % 400, lambda r: r["on"] == 1 and off(r) and "PB7=1" in r["text"] and "BKW 33=0136" not in r["text"])
+run("VFO 230 MHz", B + VFO + keys("230000") + P % 400, lambda r: r["on"] == 0)
+run("33 cm only receives", B + VFO + keys("906500") + P % 400, lambda r: r["on"] == 0 and "BKW 39=0567" in r["text"])
+SP = "settle 4\nalso 14694000 170\nalso 125200000 170\n" + B + "mat 1 1 900 900\n"
+run("spectrum waits for the meter, finds the signal and gives the gain back", SP + "run 4000\nmat 2 2 90 1500\n", lambda r: r["on"] == 0 and "PC15=1" in r["text"].split("BKW 7e=b03e")[-1] and "BKW 7e=303e" in r["text"].split("BKW 7e=b03e")[-1])
+run("23 cm spectrum, then PTT", SP + "mat 0 1 90 200\n" * 4 + "run 9000\nmat 3 0 90 500\n" + P % 400, lambda r: r["on"] == 0 and "BKW 39=0776" in r["text"])
 run("GMRS in the VFO", B + VFO + keys("462550") + P % 400, lambda r: r["on"] == 1 and off(r))
 run("GMRS repeater input in the VFO", B + VFO + keys("467675") + P % 400, lambda r: r["on"] == 1 and off(r))
 run("next to a GMRS channel stays silent", B + VFO + keys("462570") + P % 400, lambda r: r["on"] == 0)

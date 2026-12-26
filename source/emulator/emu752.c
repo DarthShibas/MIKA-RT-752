@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <termios.h>
 #include <time.h>
+#include <math.h>
 typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8; typedef int32_t s32; typedef uint64_t u64; typedef int64_t s64;
 static u8 fl[0x20000], ram[0x4000], sf[4<<20];
 static u32 R[16]; static bool N,Z,C,V; static u8 itst; static int ipsr; static bool primask;
