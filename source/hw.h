@@ -36,6 +36,8 @@ void wait(u32 n);
 void feed(void);
 u16 rfRead(u8 r);
 void rfWrite(u8 r, u16 v);
+bool fmWrite(u8 r, u16 v);
+u16 fmRead(u8 r);
 void sfRead(u32 a, void *p, u32 n);
 void sfErase(u32 a);
 void sfWrite(u32 a, const void *p, u32 n);

@@ -80,6 +80,51 @@ void hwInit(void)
 	R32(IWDG) = 0xCCCC;
 }
 
+/* ---- FM broadcast chip: RDA5807 ----
+ * I2C on PB9 (data) and PB12 (clock). The clock wire is shared with the radio chip, which doesn't listen while its select
+ * line is high; between transfers both wires stay low, as in the factory's firmware. */
+#define FM_DA PB, 9
+#define FM_CK PB, 12
+static void i2cBit(bool b) { if (b) HI(FM_DA); else LO(FM_DA); us(1); HI(FM_CK); us(2); LO(FM_CK); us(1); }
+static bool i2cIn(void)
+{
+	R32(PB) &= ~(3u << 18);	/* input, with its pull-up */
+	us(2);
+	HI(FM_CK);
+	us(2);
+	bool b = IN(FM_DA);
+	LO(FM_CK);
+	us(1);
+	LO(FM_DA);
+	R32(PB) |= 1u << 18;
+	return b;
+}
+static bool i2cOut(u8 b) { for (int i = 7; i >= 0; i--) i2cBit(b >> i & 1); return !i2cIn(); }	/* true: the chip answered */
+static void i2cStart(void) { HI(FM_DA); us(1); HI(FM_CK); us(2); LO(FM_DA); us(2); LO(FM_CK); us(1); }
+static void i2cStop(void) { LO(FM_DA); us(1); HI(FM_CK); us(2); HI(FM_DA); us(2); LO(FM_CK); us(1); LO(FM_DA); }
+bool fmWrite(u8 r, u16 v)
+{
+	i2cStart();
+	bool ok = i2cOut(0x22) && i2cOut(r) && i2cOut(v >> 8) && i2cOut(v);
+	i2cStop();
+	return ok;
+}
+u16 fmRead(u8 r)	/* 0 without an answer */
+{
+	u16 v = 0;
+	i2cStart();
+	bool ok = i2cOut(0x22) && i2cOut(r);
+	if (ok) { i2cStart(); ok = i2cOut(0x23); }
+	if (ok) {
+		for (int i = 0; i < 8; i++) v = v << 1 | i2cIn();
+		i2cBit(0);
+		for (int i = 0; i < 8; i++) v = v << 1 | i2cIn();
+		i2cBit(1);
+	}
+	i2cStop();
+	return v;
+}
+
 /* ---- radio chip: 3 wires ---- */
 static void rfByte(u32 v, int n)
 {

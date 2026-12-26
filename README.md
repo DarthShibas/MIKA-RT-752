@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v0.7 for the Radtel RT-752
+# MIKA v0.8 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -9,13 +9,19 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
 
+## New in v0.8
+- **Real FM broadcast**, 87.5 to 108 MHz. The radio has a separate FM chip (RDA5807). The factory's firmware can use it too, but
+  its menu 35 is switched off. Hold 0 or the left yellow key. * and # find the next station, digits tune, MENU saves one of ten
+  presets, the yellow keys go through them. A call stops the music, and it comes back afterwards. If the chip isn't there, MIKA
+  says so
+
 ## New in v0.7
 - **Battery and transmitting.** The battery was never measured: the converter wasn't told that software starts it. The sign showed
   nothing, and because MIKA doesn't transmit with an empty battery, it refused to transmit at all
 - One click of the knob is one step. It rests every half cycle of its contacts, and is now read by the clock interrupt
 - No flashing during a scan: parts of the screen are put together in memory first. Drawing is twice as fast
 - The VFO transmits on the 30 GMRS channels too. The seven between the repeater inputs are always on low power
-- FM broadcast is out again: the receiver in this radio can't take in signals that wide, so there was only noise
+- FM broadcast through the normal receiver is out: it can't take in signals that wide, so there was only noise
 
 ## New in v0.6
 - 999 channels instead of 512. They are in a part of the memory chip that the factory's firmware doesn't use; on the first start
@@ -34,7 +40,7 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 ## New in v0.4
 You choose what the buttons do: press and hold of the side keys, * and A/B, and hold of MODE and 0 to 9. UP and DOWN can be
-swapped and the knob reversed. On the radio in the menu from 34 on, or on the Buttons page of KITSUNE CPS 2.12, which also has
+swapped and the knob reversed. On the radio in the menu from 34 on, or on the Buttons page of KITSUNE CPS 2.13, which also has
 all the other settings now. Settings and channels from v0.3 stay.
 
 ## Repaired in v0.3
@@ -65,11 +71,11 @@ motor hangs on a switch line that was held on. Both are fixed, and the emulator 
 Transmit only where you are licensed to.
 
 ## Not in it yet
-Voice prompts, recording, VOX, FM broadcast. There is no scrambler: it isn't allowed on the amateur bands.
+Voice prompts, recording, VOX. There is no scrambler: it isn't allowed on the amateur bands.
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v0.7**. No keys to hold.
+full backup, then choose **Install MIKA v0.8**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.
@@ -83,13 +89,13 @@ These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 3
 |---|---|---|
 | Top left (one bar) | Menu | List of what the keys do when held |
 | Top right (two bars) | Back; channels or VFO | DTMF code |
-| Yellow left | Channel list | Last heard |
+| Yellow left | Channel list | FM broadcast |
 | Yellow right | Switch between A and B | Next zone |
 | Round pad, knob | Channel or frequency | Keeps going |
 | * | Scan | Lock the keys |
 | # | Channels or VFO | Listen on the repeater's input |
 | Side keys | Monitor, Scan | Monitor |
-| 0-9 | Channel number, or frequency in kHz (146520) | 0 squelch, 1 scan, 2 spectrum, 3 copy frequency, 4 power, 5 monitor, 6 last heard, 7 Night Red, 8 next theme, 9 weather |
+| 0-9 | Channel number, or frequency in kHz (146520) | 0 FM broadcast, 1 scan, 2 spectrum, 3 copy frequency, 4 power, 5 monitor, 6 last heard, 7 Night Red, 8 next theme, 9 weather |
 
 In the spectrum: UP and DOWN go to the next signal, 2 and 5 change the band, 6 and 9 the level a signal must have, 3 FM or AM,
 7 lets go of a signal, MENU takes it along, MODE leaves.

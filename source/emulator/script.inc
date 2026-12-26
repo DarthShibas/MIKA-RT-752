@@ -29,6 +29,8 @@ int main(int c,char**v){ // emu mcu128k.bin spi4m.bin < script   (mcu file may b
     else if(!strcmp(a[0],"watch"))watch[nwatch++]=strtoul(a[1],0,16);
     else if(!strcmp(a[0],"poke"))ram[strtoul(a[1],0,16)&0x3fff]=strtoul(a[2],0,16);
     else if(!strcmp(a[0],"peek")){u32 p=strtoul(a[1],0,16);int k=atoi(a[2]);printf("%08x:",p);for(int i=0;i<k;i++)printf(" %02x",rd(p+i,1));puts("");}
+    else if(!strcmp(a[0],"fmchip"))fmchip=atoi(a[1]);
+    else if(!strcmp(a[0],"fmst"))fst[fsn++]=atoi(a[1]);
     else if(!strcmp(a[0],"reg"))printf("%s=%08x\n",a[1],RG(strtoul(a[1],0,16)));
     else if(!strcmp(a[0],"prof")){profon=1;memset(prof,0,sizeof prof);}
     else if(!strcmp(a[0],"profout")){FILE*o=fopen(a[1],"w");for(int i=0;i<0x10000;i++)if(prof[i])fprintf(o,"%05x %llu\n",i*2,(unsigned long long)prof[i]);fclose(o);}

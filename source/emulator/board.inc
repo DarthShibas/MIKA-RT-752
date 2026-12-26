@@ -16,7 +16,8 @@ static void bkedge(int sda){bkn++;if(bkn<=8){bksh=bksh<<1|sda;if(bkn==8){bkaddr=
  else if(!(bkaddr&0x80)){bksh=bksh<<1|sda;if(bkn==24){bk[bkaddr&127]=bksh;bkw++;if(bklog)printf("BKW %02x=%04x t=%.2f\n",bkaddr,bksh&0xffff,T());}}}
 static u32 pinin[6]={0xffff,0xffff,0xffff,0,0,0xffff};
 static u8 mat[8];static const int colpin[5]={0,1,2,3,11};
-static u32 gpioin(int p){u32 v=0;if(p==0){u32 low=0;for(int c=0;c<5;c++)if((P[0].mode>>(2*colpin[c])&3)==1&&!(P[0].odt>>colpin[c]&1))low|=mat[c];pinin[0]=(pinin[0]&~0xf0)|(~(low|mat[5])&0xf)<<4;}for(int i=0;i<16;i++){int m=P[p].mode>>(2*i)&3;bool b=m==1?P[p].odt>>i&1:pinin[p]>>i&1;if(b)v|=1u<<i;}if(p==1&&!(P[1].odt>>14&1)&&(bkaddr&0x80)&&bkn>=8&&(P[1].mode>>26&3)==0){v&=~(1u<<13);int k=bkn-9;if(k>=0&&k<16&&(bkout>>(15-k)&1))v|=1u<<13;}return v;}
+static bool iout=1;
+static u32 gpioin(int p){u32 v=0;if(p==0){u32 low=0;for(int c=0;c<5;c++)if((P[0].mode>>(2*colpin[c])&3)==1&&!(P[0].odt>>colpin[c]&1))low|=mat[c];pinin[0]=(pinin[0]&~0xf0)|(~(low|mat[5])&0xf)<<4;}for(int i=0;i<16;i++){int m=P[p].mode>>(2*i)&3;bool b=m==1?P[p].odt>>i&1:pinin[p]>>i&1;if(b)v|=1u<<i;}if(p==1&&(P[1].mode>>18&3)==0){v&=~(1u<<9);if(iout)v|=1u<<9;}if(p==1&&!(P[1].odt>>14&1)&&(bkaddr&0x80)&&bkn>=8&&(P[1].mode>>26&3)==0){v&=~(1u<<13);int k=bkn-9;if(k>=0&&k<16&&(bkout>>(15-k)&1))v|=1u<<13;}return v;}
 static void pinmode(int p){}
 static void sfend(void){if(sfcmd==0x20&&sfn>=4){if(!sfwel)fault("erase without WEL",sfaddr);memset(sf+(sfaddr&0x3ff000),0xff,4096);sferase++;sfwel=0;if(getenv("SFLOG"))printf("ERASE %06x t=%.1f pc=%05x\n",sfaddr,T(),curpc);}
   if(sfcmd==2&&sfpn){for(int i=0;i<sfpn;i++)sf[(sfaddr&0x3fff00)|((sfaddr+i)&0xff)]&=sfpg[i];sfprog++;sfwel=0;if(getenv("SFLOG"))printf("PROG %06x n=%d t=%.1f\n",sfaddr,sfpn,T());}
@@ -35,6 +36,16 @@ static void spiadv(void){while(txc&&cyc>=shAt){spibyte(txf[0]);if(rxc<4)rxf[rxc+
 static void spitx(u32 v){spiadv();if(txc>=4){fault("SPI send buffer overrun",v);return;}if(!txc)shAt=cyc+16;txf[txc++]=v;}
 static u32 spisr(void){spiadv();return (rxc?1:0)|(txc<=1?2:0)|(txc?0x80:0)|(ovr?0x40:0)|rxc<<9|txc<<11;}
 static u32 spird(void){spiadv();u32 v=spirx;if(rxc){v=rxf[0];memmove(rxf,rxf+1,3);rxc--;}return v;}
+/* RDA5807, the FM broadcast chip: I2C on PB9 and PB12, only while the radio chip isn't selected */
+static int fmchip=1,fst[16],fsn;static u16 fr[16];static bool ia,ird;static int ic,ib,ireg;static u32 ish;static double fmsk;
+static void fmdone(void){if(fmsk>0&&T()>=fmsk){int c=fr[3]>>6,d=fr[2]&0x200?1:-1,i;fmsk=0;for(i=0;i<211;i++){c=(c+d+211)%211;int k=0;for(int j=0;j<fsn;j++)if(fst[j]==870+c)k=1;if(k)break;}fr[10]=0x4000|(i==211?0x2000:0)|c;}}
+static void fmreg(int r,u16 v){printf("FM %02x=%04x t=%.2f\n",r,v,T());fr[r&15]=v;if(r==2&&v==2)memset(fr,0,sizeof fr);if(r==3&&v&16)fr[10]=0x4000|v>>6;if(r==2&&v&0x100){fr[10]=0;fmsk=T()+300;}}
+static void i2cedge(bool c0,bool d0,bool c,bool d){
+ if(c0&&c&&d0&&!d){ia=1;ic=ib=0;ird=0;ish=0;iout=1;return;} if(c0&&c&&!d0&&d){ia=0;iout=1;return;} if(!ia)return;
+ if(!c0&&c){if(++ic<=8&&!ird)ish=ish<<1|d;}
+ if(c0&&!c){ if(ic==8){ if(ird)iout=1; else{int y=ish&255;iout=!(fmchip&&(ib?1:(y>>1)==0x11)); if(iout)ia=0; else if(ib==0){if(y&1)ird=1;}else if(ib==1)ireg=y;else if(ib==3)fmreg(ireg,ish&0xffff);} if(!iout&&ib==0&&(ish&1))ird=1; }
+  else if(ic==9){ic=0;ib++;iout=1;} if(ird&&ib>0&&ic<8){fmdone();u16 w=ireg==0?0x5804:ireg==11?((({int k=0;for(int j=0;j<fsn;j++)if(fst[j]==870+(fr[3]>>6))k=1;k;})?50:11)<<9|0x80):fr[ireg&15];int n=(ib-1)*8+ic;iout=n<16?w>>(15-n)&1:1;} } }
 static void gpio(int p,u32 n){if(p==1&&txc){spiadv();if(txc&&((P[1].odt^n)&0x444)){static int k;if(k++<4)printf("BUSCUT: select or data/command line moved with %d bytes still to go pc=%05x t=%.2f\n",txc,curpc&0xfffff,T());}}u32 o=P[p].odt;P[p].odt=n;if(p==1&&!(o>>6&1)&&(n>>6&1))sfend();
+  if(p==1&&(n>>14&1)&&((o^n)&0x1200)){bool dm=(P[1].mode>>18&3)==1;if((o^n)>>9&1&&(o^n)>>12&1){i2cedge(o>>12&1,dm?o>>9&1:1,n>>12&1,dm?o>>9&1:1);}else i2cedge(o>>12&1,dm?o>>9&1:1,n>>12&1,dm?n>>9&1:1);}
   if(p==1){if((o>>14&1)&&!(n>>14&1)){bkn=0;bksh=0;}if(!(n>>14&1)&&!(o>>12&1)&&(n>>12&1))bkedge(n>>13&1);}
   if(tracepins){u32 d=(o^n)&(p==0?0xe800:p==1?0xffbf&~(tracepins>1?0x404:0):0xffff);if(d)for(int i=0;i<16;i++)if(d>>i&1)printf("P%c%d=%d pc=%05x lr=%05x t=%.3f\n","ABCDEF"[p],i,n>>i&1,curpc&0xfffff,R[14]&0xfffff,T());}}
