@@ -329,7 +329,7 @@ static void rfInit(void)
 		u8 v = b[33];
 		pwrCal[l] = v < 20 || v > 220 ? def[l] : v;
 	}
-	pwrCal[3] = pwrCal[0] * 5 / 8;	/* measured on 70 cm: 1.28 W at low, and it grows faster than the square of this value */
+	pwrCal[3] = pwrCal[0] * 25 / 32;	/* measured: 1.28 W with low's 100, 0.11 W with 62. This is 78, for about 0.4 W */
 }
 static void rfMic(void) { static const u8 g[] = { 8, 12, 16, 22, 28 }; rfWrite(0x7D, 0xE900 | g[set.v[S_MIC]]); }	/* half dB; 16 is the factory's */
 static const Chan *cc(int s)	/* what this side listens to: with reverse, where the others transmit to the repeater */

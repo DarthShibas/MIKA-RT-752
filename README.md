@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v1.6 for the Radtel RT-752
+# MIKA v1.7 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,10 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v1.7
+
+- The half-watt level of the GMRS channels at 467.5625 to 467.7125 MHz is higher: it measured 0.11 W and is now set for about 0.4 W
 
 ## New in v1.6
 
@@ -145,7 +149,7 @@ Voice prompts. There is no scrambler: it isn't allowed on the amateur bands.
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D): choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v1.6**. No keys to hold.
+full backup, then choose **Install MIKA v1.7**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.

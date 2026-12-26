@@ -162,7 +162,7 @@ PW = lambda f, n: B + VFO + keys(f) + "mat 0 0 900 300\n" * n + P % 400
 run("146.520 at high power", PW("146520", 2), level("dcff"))
 run("GMRS 462.550 at high power", PW("462550", 2), level("dcff"))
 run("GMRS 462.5625: never more than mid", PW("462562", 2), level("a0ff"))
-run("GMRS 467.5625: half a watt and narrow", PW("467562", 2), level("3eff", True))
+run("GMRS 467.5625: half a watt and narrow", PW("467562", 2), level("4eff", True))
 run("GMRS 467.5500, a repeater's input, at high power", PW("467550", 2), level("dcff", False))
 run("446.000 at mid power", PW("446000", 1), level("a0ff"))
 # the scan's keys, with 40 channels from 150.000 in steps of 25 kHz and a signal on channel 10
