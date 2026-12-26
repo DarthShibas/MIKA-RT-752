@@ -197,7 +197,7 @@ u16 adc(int ch)
 	u32 t = ms;
 	R32(ADC1) &= ~2u;
 	R32(ADC1 + 0x38) = ch;
-	R32(ADC1 + 8) |= 0x500000;
+	R32(ADC1 + 8) |= 0x5E0000;	/* start; the E chooses software as the trigger, without it nothing is measured */
 	while (!(R32(ADC1) & 2) && ms - t < 5) ;
 	return R32(ADC1 + 0x50) & 0xFFF;
 }
@@ -268,12 +268,24 @@ static void crash(void) { reboot(); }
 volatile u8 lightDuty;	/* 0-16 */
 volatile u8 keyQ[16], keyW;	/* keys as they change, seen by the clock interrupt: none is lost while drawing */
 volatile u8 keyNow = KNONE;
+volatile u8 knobUp, knobDn;	/* clicks, counted by the clock interrupt */
 static void sysTick(void)
 {
 	static u8 last = KNONE, n, sub;
 	if (++sub & 15) { if ((sub & 15) == lightDuty) LO(LIGHT); } else if (lightDuty) HI(LIGHT); else LO(LIGHT);	/* 250 times a second */
 	if (sub & 3) return;
 	ms++;
+	{	/* channel knob: two contacts. It rests with both open or both closed, so one click is half a cycle */
+		static u8 st = 3;
+		static signed char sum;
+		static const signed char q[16] = { 0, 1, -1, 0, -1, 0, 0, 1, 1, 0, 0, -1, 0, -1, 1, 0 };
+		u8 v = IN(PC, 13) << 1 | IN(PC, 14);
+		if (v != st) {
+			sum += q[st << 2 | v];
+			st = v;
+			if (v == 3 || v == 0) { if (sum >= 2) knobUp++; else if (sum <= -2) knobDn++; sum = 0; }
+		}
+	}
 	if (ms & 7) return;
 	u8 k = keyScan();
 	if (k != last) { last = k; n = 0; return; }

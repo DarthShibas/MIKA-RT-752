@@ -26,6 +26,7 @@ typedef struct{u32 b;int irq;bool on;u64 n;}Tim; static Tim tm[]={{0x40000000,15
 #define NT 7
 static u64 tper(u32 b){return (u64)((RG(b+0x28)&0xffff)+1)*((RG(b+0x2c)&0xffff)+1);}
 static u32 stkc,stkl; static u64 stk0; static bool stkf;
+static int adcgo;
 static u32 pr(u32 a){
   if(a>=0x50000000&&a<0x50001800){int p=(a>>10)&7;u32 o=a&0x3ff;switch(o){case 0:return P[p].mode;case 0xc:return P[p].pupd;case 0x10:return gpioin(p);case 0x14:return P[p].odt;case 0x20:return P[p].af[0];case 0x24:return P[p].af[1];}return 0;}
   if(a>=0x40000000&&a<0x40030000){u32 v=RG(a);
@@ -36,7 +37,7 @@ static u32 pr(u32 a){
     case 0x40013008:return spisr(); case 0x4001300c:return spird();
     case 0x40013800:return 0xC0|(urx()?0x20:0); case 0x40013804:return urd();
     case 0x40004400:return 0xC0; 
-    case 0x40012400:return v|2; case 0x40012450:return adcv(RG(0x40012438)&31);
+    case 0x40012400:return v|(adcgo?2:0); case 0x40012450:return adcgo?adcv(RG(0x40012438)&31):0;
     case 0x40012408:return v&~0xc; case 0x40022010:return 0; case 0x4000300c:return 0;}
     for(int i=0;i<NT;i++)if(a==tm[i].b+0x24)return (cyc/((RG(tm[i].b+0x28)&0xffff)+1))%((RG(tm[i].b+0x2c)&0xffff)+1);
     return v;}
@@ -55,6 +56,7 @@ static void pw(u32 a,u32 v){
     if(a==0x40003000&&v==0xaaaa)wdog=cyc;if(a==0x40003000&&v==0xcccc){wdon=1;wdog=cyc;}
     if(a==0x40022008){if(v==0x45670123)fkey=1;else if(v==0xCDEF89AB&&fkey==1){fctl=0;RG(0x40022014)=0;fkey=0;}else fkey=0;}
     if(a==0x40022014){if(v&0x80000000u)fctl=0x80000000u;else if(fctl>>31)fault("flash ctl locked",v);else fctl=v;}
+    if(a==0x40012408&&(v&0x5E0000)==0x5E0000)adcgo=1;	// only starts when software is chosen as the trigger
     if(a==0x40012408&&(v>>22&1||v>>20&1))RG(a)=v;
     for(int i=0;i<NT;i++){Tim*t=&tm[i];if(a==t->b){if((v&1)&&!t->on)t->n=cyc+tper(t->b);t->on=v&1;}if((a==t->b+0x2c||a==t->b+0x28)&&t->on)t->n=cyc+tper(t->b);}
     (void)old;regw(a,v);return;}

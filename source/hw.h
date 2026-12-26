@@ -30,6 +30,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int32_t 
 #define AMP PC, 15
 
 extern volatile u32 ms;
+extern volatile u8 knobUp, knobDn;
 void hwInit(void);
 void wait(u32 n);
 void feed(void);

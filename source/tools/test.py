@@ -56,8 +56,11 @@ def heard(r):  # the chip's audio stage and its FM audio are on when the amplifi
         if l.startswith("PC15=1") and a == 0xBFF1 and f == 1: good = True
     return good and r["on"] == 0
 run("a signal is audible", B + "mat 2 2 90 200\nsig 44600000 150 0\nrun 1500\n", heard)
-run("audible in the FM broadcast page", B + "mat 0 3 1000 500\n", heard)
-run("no transmitting on FM broadcast", B + "mat 0 3 1000 500\n" + keys("1011") + P % 400, lambda r: r["on"] <= 1 and off(r))
+run("GMRS in the VFO", B + VFO + keys("462550") + P % 400, lambda r: r["on"] == 1 and off(r))
+run("GMRS repeater input in the VFO", B + VFO + keys("467675") + P % 400, lambda r: r["on"] == 1 and off(r))
+run("next to a GMRS channel stays silent", B + VFO + keys("462570") + P % 400, lambda r: r["on"] == 0)
+run("between ham and GMRS stays silent", B + VFO + keys("455000") + P % 400, lambda r: r["on"] == 0)
+run("an empty battery stays silent", "adc 8 2300\n" + B + P % 400, lambda r: r["on"] == 0)
 run("beeps wait for the amplifier", B + "mat 3 0 90 300\n", lambda r: re.search(r"PC15=1.*t=([\d.]+)[\s\S]*?TIM 12c34=[1-9a-f]\w*.*t=([\d.]+)", r["text"][r["text"].rfind("PC15=1", 0, r["text"].rfind("TIM 12c34")):] or "") is not None)
 def buzz(r):  # on for about 0.3 s, once, and never together with the transmitter
     on, t0, tx, L = False, 0, False, []
