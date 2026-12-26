@@ -32,6 +32,8 @@ int main(int c,char**v){ // emu mcu128k.bin spi4m.bin < script   (mcu file may b
     else if(!strcmp(a[0],"peek")){u32 p=strtoul(a[1],0,16);int k=atoi(a[2]);printf("%08x:",p);for(int i=0;i<k;i++)printf(" %02x",rd(p+i,1));puts("");}
     else if(!strcmp(a[0],"fmchip"))fmchip=atoi(a[1]);
     else if(!strcmp(a[0],"rds")){fmpi=strtol(a[1],0,16);for(int i=0;i<8&&a[2][i];i++)fmps[i]=a[2][i]=='_'?' ':a[2][i];for(int i=0;i<64&&a[3][i];i++)fmrt[i]=a[3][i]=='_'?' ':a[3][i];}
+    else if(!strcmp(a[0],"tone")){toneHz=atof(a[1]);toneAmp=atof(a[2]);}else if(!strcmp(a[0],"voice"))voice=atoi(a[1]);
+    else if(!strcmp(a[0],"pwm")){if(pwmf)fclose(pwmf);pwmf=n>1?fopen(a[1],"w"):0;}else if(!strcmp(a[0],"sfslow"))sfslow=atof(a[1]);else if(!strcmp(a[0],"sp0"))minsp=R[13];
     else if(!strcmp(a[0],"rdsnoise"))rnoise=atoi(a[1]);
     else if(!strcmp(a[0],"rdserr"))rdserr=atoi(a[1]);
     else if(!strcmp(a[0],"fmst"))fst[fsn++]=atoi(a[1]);

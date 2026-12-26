@@ -3,7 +3,8 @@ static void boardreset(void){}
 static u8 rxq[1<<16]; static int rxh,rxt; static u64 nextrx; static u8 txbuf[1<<20]; static long txn; static int ptyfd=-1; static u64 ptyact;
 static bool urx(void){return rxh!=rxt&&cyc>=nextrx;} static u32 urd(void){u8 b=0;if(rxh!=rxt){b=rxq[rxh++&0xffff];rxh&=0xffff;nextrx=cyc+(u64)(MHZ*87);}return b;}
 static void utx(u8 v){if(ptyfd>=0){if(write(ptyfd,&v,1)){}ptyact=cyc;}else if(txn<(1<<20))txbuf[txn++]=v;}
-static u32 adcv(int ch){return adcval[ch];} static bool extip(void){return 0;} static void regw(u32 a,u32 v){if(tracepins&&(a>>10)!=(0x40013000>>10)&&(a>>10)!=(0x40012400>>10)&&a!=0x40003000&&(a>>10)!=(0x40021800>>10)&&!((a&0xff)==0x10))printf("TIM %x=%x t=%.2f\n",a-0x40000000,v,T());}
+static double T(void);static u16 bk[128];static double toneHz,toneAmp;static bool voice;static FILE*pwmf;	/* tone: what the received audio is; voice: somebody speaks */
+static u32 adcv(int ch){if(ch==9)return 2048+((bk[0x30]&0x200)&&(bk[0x47]&0x100)?(int)(toneAmp*sin(6.283185307*toneHz*T()/1000)):0);return adcval[ch];} static bool extip(void){return 0;} static void regw(u32 a,u32 v){if(a==0x40012c34&&pwmf)fprintf(pwmf,"%.4f %u\n",T(),v);if(tracepins&&(a>>10)!=(0x40013000>>10)&&(a>>10)!=(0x40012400>>10)&&a!=0x40003000&&(a>>10)!=(0x40021800>>10)&&!((a&0xff)==0x10))printf("TIM %x=%x t=%.2f\n",a-0x40000000,v,T());}
 static u8 spirx; static int sfn; static u8 sfcmd,sfpg[256]; static u32 sfaddr; static int sfpn; static bool sfwel; static long sferase,sfprog,spin;
 static u16 bk[128];static int bkn;static u32 bksh;static u8 bkaddr;static u16 bkout;static bool bksda;static long bkw,bkr;
 static u32 sigf;static int sigr=250,sigtone,micv;
@@ -11,7 +12,7 @@ static double T(void);static double settau,tunat,tunoff,lastlv=68;	/* settau: th
 static u32 sigs[8][2];static int nsig,spikes;static u32 cpf;static u16 cpt=0x8000,cpd=0x8000,cpd2;	/* more signals, noise peaks, and what the frequency counter finds */
 static u16 bkread(int r){static u32 x;x=x*1103515245+12345;u32 fq=bk[0x38]|(u32)bk[0x39]<<16;bool on=sigf&&fq==sigf;int lv=on?sigr:0;
  for(int i=0;i<nsig;i++){u32 d=fq>sigs[i][0]?fq-sigs[i][0]:sigs[i][0]-fq;if(d<900){int v=sigs[i][1]-d/12;if(v>lv)lv=v;}}on=lv>0;
- switch(r){case 0x0c:return (on?2:0)|sigtone;case 0x67:{int n=60+(x>>28);if(spikes&&(x>>8)%spikes==0)n+=60;n=lv>n?lv:n;if(settau>0){n+=tunoff*exp((tunat-T())/settau);lastlv=lv>68?lv:68;}return n<0?0:n>511?511:n;}case 0x65:return on?20:90;case 0x63:return on?5:70;case 0x64:return micv;
+ switch(r){case 0x0c:return (on?2:0)|sigtone|(voice&&(bk[0x31]&4)&&(bk[0x30]&2||bk[0x30]&1)?4:0);case 0x67:{int n=60+(x>>28);if(spikes&&(x>>8)%spikes==0)n+=60;n=lv>n?lv:n;if(settau>0){n+=tunoff*exp((tunat-T())/settau);lastlv=lv>68?lv:68;}return n<0?0:n>511?511:n;}case 0x65:return on?20:90;case 0x63:return on?5:70;case 0x64:return micv;
  case 0x0d:return !(bk[0x32]&1)?0x8000:cpf?cpf>>16:(x>>20&0x7ff);case 0x0e:return cpf?cpf+(x>>30):x>>9;case 0x68:return cpt;case 0x69:return cpd;case 0x6a:return cpd2;}return bk[r];}
 static void bkedge(int sda){bkn++;if(bkn<=8){bksh=bksh<<1|sda;if(bkn==8){bkaddr=bksh;if(bkaddr&0x80){bkout=bkread(bkaddr&127);bkr++;if(bklog>1)printf("BKR %02x=%04x t=%.2f lr=%05x\n",bkaddr&127,bkout,T(),R[14]&0xfffff);}bksh=0;}}
  else if(!(bkaddr&0x80)){bksh=bksh<<1|sda;if(bkn==24){if(bkaddr==0x30&&(bksh&0x8000)){static u32 y=7;y=y*69069+5;tunat=T();tunoff=(bk[0x7e]&0x8000)?20+(int)(y>>28):35+(int)(y>>27)+(lastlv-68)*-.4;}bk[bkaddr&127]=bksh;bkw++;if(bklog)printf("BKW %02x=%04x t=%.2f\n",bkaddr,bksh&0xffff,T());}}}
@@ -20,10 +21,12 @@ static u8 mat[8];static const int colpin[5]={0,1,2,3,11};
 static bool iout=1;
 static u32 gpioin(int p){u32 v=0;if(p==0){u32 low=0;for(int c=0;c<5;c++)if((P[0].mode>>(2*colpin[c])&3)==1&&!(P[0].odt>>colpin[c]&1))low|=mat[c];pinin[0]=(pinin[0]&~0xf0)|(~(low|mat[5])&0xf)<<4;}for(int i=0;i<16;i++){int m=P[p].mode>>(2*i)&3;bool b=m==1?P[p].odt>>i&1:pinin[p]>>i&1;if(b)v|=1u<<i;}if(p==1&&(P[1].mode>>18&3)==0){v&=~(1u<<9);if(iout)v|=1u<<9;}if(p==1&&!(P[1].odt>>14&1)&&(bkaddr&0x80)&&bkn>=8&&(P[1].mode>>26&3)==0){v&=~(1u<<13);int k=bkn-9;if(k>=0&&k<16&&(bkout>>(15-k)&1))v|=1u<<13;}return v;}
 static void pinmode(int p){}
-static void sfend(void){if(sfcmd==0x20&&sfn>=4){if(!sfwel)fault("erase without WEL",sfaddr);memset(sf+(sfaddr&0x3ff000),0xff,4096);sferase++;sfwel=0;if(getenv("SFLOG"))printf("ERASE %06x t=%.1f pc=%05x\n",sfaddr,T(),curpc);}
+static double sfslow,sfbusy;	/* a real chip needs time to erase, in ms, and to write */
+static double T(void);
+static void sfend(void){if(sfcmd==0x20&&sfn>=4)sfbusy=T()+sfslow;if(sfcmd==2&&sfpn&&sfslow>0)sfbusy=T()+1.5;if(T()<sfbusy&&sfcmd==3&&sfslow>0)fault("flash read while busy",sfaddr);if(sfcmd==0x20&&sfn>=4){if(!sfwel)fault("erase without WEL",sfaddr);memset(sf+(sfaddr&0x3ff000),0xff,4096);sferase++;sfwel=0;if(getenv("SFLOG"))printf("ERASE %06x t=%.1f pc=%05x\n",sfaddr,T(),curpc);}
   if(sfcmd==2&&sfpn){for(int i=0;i<sfpn;i++)sf[(sfaddr&0x3fff00)|((sfaddr+i)&0xff)]&=sfpg[i];sfprog++;sfwel=0;if(getenv("SFLOG"))printf("PROG %06x n=%d t=%.1f\n",sfaddr,sfpn,T());}
   if(tracespi&&sfcmd==3)printf("SF read %06x n=%d pc=%05x lr=%05x\n",sfaddr,sfn-4,curpc&0xfffff,R[14]&0xfffff);sfn=0;sfcmd=0;}
-static u8 sfbyte(u8 b){u8 r=0xff;int k=sfn++;if(k==0){sfcmd=b;sfaddr=0;sfpn=0;if(b==6)sfwel=1;}else if(sfcmd==5)r=sfwel?2:0;else if(sfcmd==0x9f)r=k==1?0xef:k==2?0x40:0x16;else if(k<=3)sfaddr=sfaddr<<8|b;else if(sfcmd==3)r=sf[(sfaddr+k-4)&0x3fffff];else if(sfcmd==2&&sfpn<256)sfpg[sfpn++]=b;return r;}
+static u8 sfbyte(u8 b){u8 r=0xff;int k=sfn++;if(k==0){sfcmd=b;sfaddr=0;sfpn=0;if(b==6)sfwel=1;}else if(sfcmd==5)r=(sfwel?2:0)|(T()<sfbusy);else if(sfcmd==0x9f)r=k==1?0xef:k==2?0x40:0x16;else if(k<=3)sfaddr=sfaddr<<8|b;else if(sfcmd==3)r=sf[(sfaddr+k-4)&0x3fffff];else if(sfcmd==2&&sfpn<256)sfpg[sfpn++]=b;return r;}
 static long other,lpix;static u16 lcd[256][256];static int lcmd,lcnt,lx,ly,lx0,lx1,ly0=0,ly1=127,mad=0x60;static u32 lsh;static bool lcdon;static u16 lpar[4];
 static void lcdbyte(u8 b,int dc){if(!dc){lcmd=b;lcnt=0;if(b==0x29)lcdon=1;if(b==0x28)lcdon=0;if(b==0x2c){lx=lx0;ly=ly0;}return;}
  lsh=lsh<<8|b;lcnt++;if(lcmd==0x36)mad=b;if(lcmd==0x2a){if(lcnt==2)lx0=lsh&0xffff;if(lcnt==4)lx1=lsh&0xffff;}if(lcmd==0x2b){if(lcnt==2)ly0=lsh&0xffff;if(lcnt==4)ly1=lsh&0xffff;}

@@ -73,6 +73,7 @@ void hwInit(void)
 	R32(0xE000E018) = 0;
 	R32(0xE000E010) = 7;
 	R32(0xE000E100) = 1u << 27;
+	R32(0xE000ED20) = 3u << 30;	/* the clock interrupt, with its look at the keys, gives way to the sound */
 	__asm volatile("cpsie i");
 	R32(IWDG) = 0x5555;
 	R32(IWDG + 4) = 3;	/* 32 kHz / 32 */
@@ -293,6 +294,125 @@ void uartTx(u8 b)
 	while (!(R32(USART1) & 0x40)) ;
 }
 
+/* ---- recording and playing: 8000 samples a second, 4 bits each (IMA ADPCM) ----
+ * The received audio is on PB1, analog input 9. Sound goes out as the pulse width on the pin that also makes the beeps.
+ * The timer runs at 16 kHz: recording averages two measurements, playing puts a step between two samples. */
+#define TIM16 0x40014400u
+u8 *aBuf;	/* a ring of 4096 bytes: what was recorded, or what is to be played */
+volatile u16 aIn, aOut, aPeak;
+volatile u8 aMode;	/* 0 off, 1 recording, 2 playing, 3 recording, but paused */
+volatile s32 aGain;	/* 64 = 1 */
+s32 aVal; s32 aIdx;
+struct Mark aMark[2];	/* where the coder was at the beginning of a flash sector */
+volatile u8 aMarks;
+static s32 aDc, aSum, aG;
+static u16 aLeft;
+static u8 aHalf, aByte;
+static bool second;	/* half of a byte */
+static const u16 imaStep[89] = { 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230,
+	253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358,
+	5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767 };
+static const signed char imaNext[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+static void imaMove(u32 c)
+{
+	s32 st = imaStep[aIdx], d = st >> 3;
+	if (c & 4) d += st;
+	if (c & 2) d += st >> 1;
+	if (c & 1) d += st >> 2;
+	aVal += c & 8 ? -d : d;
+	if (aVal > 32767) aVal = 32767;
+	if (aVal < -32768) aVal = -32768;
+	aIdx += imaNext[c & 7];
+	if (aIdx < 0) aIdx = 0;
+	if (aIdx > 88) aIdx = 88;
+}
+static u32 imaCode(s32 v)
+{
+	s32 st = imaStep[aIdx], d = v - aVal;
+	u32 c = 0;
+	if (d < 0) { c = 8; d = -d; }
+	if (d >= st) { c |= 4; d -= st; }
+	if (d >= st >> 1) { c |= 2; d -= st >> 1; }
+	if (d >= st >> 2) c |= 1;
+	imaMove(c);
+	return c;
+}
+static void audio(void)
+{
+	R32(TIM16 + 0x10) = 0;
+	aHalf ^= 1;
+	if (aMode & 1) {
+		s32 x = R32(ADC1 + 0x50) & 0xFFF;
+		R32(ADC1 + 8) |= 0x5E0000;	/* the next one */
+		if (aHalf) { aSum = x; return; }
+		x += aSum;
+		aDc += ((x << 8) - aDc) >> 10;
+		if (aMode != 1) return;
+		x -= aDc >> 8;
+		s32 a = x < 0 ? -x : x;
+		if (a > aPeak) aPeak = a;
+		aG += (aGain - aG) >> 5;
+		x = x * aG >> 6;
+		if (x > 32000) x = 32000;
+		if (x < -32000) x = -32000;
+		if (!second && !aLeft) { aMark[aMarks & 1].val = aVal; aMark[aMarks & 1].idx = aIdx; aMarks++; aLeft = ASEC; }
+		u32 c = imaCode(x);
+		if (!second) aByte = c;
+		else {
+			if ((u16)(aIn - aOut) < 4096) aBuf[aIn & 4095] = aByte | c << 4;
+			aIn++;
+			aLeft--;
+		}
+		second = !second;
+	} else {
+		static s32 was;
+		if (aHalf) { R32(TIM1 + 0x34) = 128 + ((was + aVal) >> 9); return; }
+		R32(TIM1 + 0x34) = 128 + (aVal >> 8);
+		was = aVal;
+		if (aOut == aIn) { aVal -= aVal >> 4; return; }	/* nothing there: fade out */
+		imaMove(second ? aByte >> 4 : (aByte = aBuf[aOut & 4095]) & 15);
+		if (second) aOut++;
+		second = !second;
+	}
+}
+/* 1: record. 2: play; aVal, aIdx and the first aIn bytes are there already */
+void audioStart(int mode)
+{
+	aOut = aMarks = aLeft = 0;
+	second = false;
+	aPeak = 0;
+	aG = aGain = 256;
+	if (mode == 1) {
+		R32(ADC1) &= ~2u;
+		R32(ADC1 + 0x38) = 9;
+		aDc = 4096 << 8;
+		aVal = aIdx = aIn = 0;
+	} else {
+		R32(TIM1) = 0x80;
+		R32(TIM1 + 0x28) = 0;
+		R32(TIM1 + 0x2C) = 255;
+		R32(TIM1 + 0x34) = 128;
+		R32(TIM1 + 0x14) = 1;
+		R32(TIM1 + 0x20) = 1;
+		R32(TIM1) = 0x81;
+	}
+	aMode = mode;
+	R32(RCC + 0x40) |= 1u << 17;
+	R32(TIM16 + 0x28) = 0;
+	R32(TIM16 + 0x2C) = 1499;
+	R32(TIM16 + 0x0C) = 1;
+	R32(0xE000E100) = 1u << 21;
+	R32(TIM16) = 1;
+}
+void audioStop(void)
+{
+	R32(TIM16) = 0;
+	R32(TIM16 + 0x10) = 0;
+	R32(0xE000E180) = 1u << 21;
+	if (aMode == 2) { toneOut(0); R32(TIM1 + 0x28) = 23; }	/* as the beeps need it */
+	aMode = 0;
+}
+
 /* Transmitter off with a few direct writes: works from any state */
 static void txKill(void)
 {
@@ -359,7 +479,7 @@ static void start(void)
 #define X crash
 __attribute__((section(".isr"), used)) static void (*const vectors[48])(void) = {
 	(void (*)(void))&_estack, start, crash, crash, 0, 0, 0, 0, 0, 0, 0, crash, 0, 0, crash, sysTick,
-	X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, usart, X, X, X, X };
+	X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, audio, X, X, X, X, X, usart, X, X, X, X };
 
 /* ---- what the compiler expects ---- */
 __attribute__((used)) void *memcpy(void *d, const void *s, size_t n) { u8 *a = d; const u8 *b = s; while (n--) { *a++ = *b++; __asm volatile(""); } return d; }

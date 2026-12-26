@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v1.3 for the Radtel RT-752
+# MIKA v1.4 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,15 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v1.4
+
+- **VOX** (menu 38): speaking switches the transmitter on. Five levels, 5 for a quiet voice; menu 39 sets how long it stays on after
+  the last word. It doesn't start while something is received, in the menu, or on a channel that only receives, and it stops after
+  the TX time limit, or after 3 minutes without one. With VOX on, dual watch and the battery saver rest
+- **Recorder** (menu 40): records the calls you receive, with the channel's name, up to about 4 minutes 45 seconds in all. When it
+  is full, the oldest go. Listen to them in menu 41: MENU plays, `*` deletes. Overs less than 2.5 seconds apart are one recording
+- Both, and the list, can be put on any button
 
 ## New in v1.3
 
@@ -106,11 +115,11 @@ motor hangs on a switch line that was held on. Both are fixed, and the emulator 
 Transmit only where you are licensed to.
 
 ## Not in it yet
-Voice prompts, recording, VOX. There is no scrambler: it isn't allowed on the amateur bands.
+Voice prompts. There is no scrambler: it isn't allowed on the amateur bands.
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v1.3**. No keys to hold.
+full backup, then choose **Install MIKA v1.4**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.

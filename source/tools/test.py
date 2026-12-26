@@ -113,6 +113,43 @@ MENU24 = B + "mat 3 0 90 200\n" + keys("24") + "mat 3 0 90 200\n" + "mat 2 2 90 
 kept = lambda r: any(l.split()[2:6] == ["39", "37", "4b", "4d"] and l.split()[11] == "04" for l in r["text"].splitlines() if l.startswith("sf 3f"))
 run("a chosen theme is saved at once", MENU24 + "mat 3 0 90 200\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
 run("PTT while choosing keeps it too", MENU24 + P % 300 + "run 900\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
+# VOX and the recorder. Menu 38 VOX, 39 how long, 40 record calls, 41 recordings
+import math
+def menu(n, up): return "mat 3 0 90 200\n" + keys(n) + "mat 3 0 90 200\n" + "mat 2 2 90 150\n" * up + "mat 3 0 90 200\nmat 3 3 90 300\n"
+VOX = B + menu("38", 3) + "run 1200\n"
+run("VOX transmits while somebody speaks", VOX + "voice 1\nrun 1500\nvoice 0\nrun 3000\n", lambda r: r["on"] == 1 and off(r) and 2200 < r["dur"][0] < 3000)
+run("VOX: a pause between words", VOX + "voice 1\nrun 700\nvoice 0\nrun 600\nvoice 1\nrun 700\nvoice 0\nrun 3000\n", lambda r: r["on"] == 1 and off(r))
+run("VOX: nothing without a voice", VOX + "run 8000\n", lambda r: r["on"] == 0)
+run("VOX off: a voice does nothing", B + "voice 1\nrun 5000\n", lambda r: r["on"] == 0)
+run("VOX: not while receiving", VOX + "sig 14694000 150 1024\nrun 300\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
+run("VOX: not in the menu", VOX + "mat 3 0 90 300\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
+run("VOX: not on a channel that only receives", B + menu("38", 3) + "mat 2 3 90 300\nrun 1500\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
+run("VOX: noise that never ends is cut off", VOX + "voice 1\nrun 190000\n", lambda r: r["on"] == 1 and off(r) and 178000 < r["dur"][0] < 183000)
+run("VOX: PTT takes over", VOX + "voice 1\nrun 500\nmatd 5 2 1\nrun 500\nvoice 0\nrun 2000\nmatd 5 2 0\nrun 800\n", lambda r: off(r) and r["dur"][-1] > 2000)
+run("VOX: crash", VOX + "voice 1\nrun 500\ncrash\nrun 300\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
+def sound(hz, secs):  # what comes out of the loudspeaker is what was received
+    def f(r):
+        a = [tuple(map(float, l.split())) for l in open(T + "/pwm")]; a = a[20:]
+        while a and a[-1][1] == 0: a.pop()
+        if not a or abs((a[-1][0] - a[0][0]) / 1000 - secs) > 0.4: return False
+        m = a[len(a) // 3:len(a) // 3 + 8000]; q = [0, 0, 0, 0, 0]
+        for t, v in m:
+            for k, z in enumerate((hz, hz * 1.13)): q[2 * k] += (v - 128) * math.sin(6.283185307 * z * t / 1000); q[2 * k + 1] += (v - 128) * math.cos(6.283185307 * z * t / 1000)
+            q[4] += (v - 128) ** 2
+        p = [2 * (q[2 * k] ** 2 + q[2 * k + 1] ** 2) / len(m) / max(q[4], 1) for k in (0, 1)]
+        return r["on"] == 0 and p[0] > 0.95 and p[1] < 0.05
+    return f
+REC = "sfslow 250\n" + B + menu("40", 1) + "mat 2 2 90 200\n"  # channel 2, 446.000
+PLAY = "mat 3 0 90 200\n" + keys("41") + "mat 3 0 90 500\npwm " + T + "/pwm\nmat 3 0 90 %d\npwm\n"
+CALL = "tone %d %d\nsig 44600000 150 0\nrun %d\nsig 0 0 0\nrun 3500\n"
+run("a call is recorded and played", REC + CALL % (700, 300, 3000) + PLAY % 4500, sound(700, 3))
+run("a soft one is raised", REC + CALL % (1000, 40, 3000) + PLAY % 4500, sound(1000, 3))
+run("a long one, with a slow memory chip", REC.replace("250", "400") + "run 2500\n" + CALL % (900, 800, 20000) + PLAY % 22000, sound(900, 20))
+run("a crackle isn't kept", REC + CALL % (700, 300, 100) + "speek 2c0000 18\n", lambda r: r["text"].split("sf 2c0000: ")[1].split()[17] in ("00", "ff") and "4d 4b" not in r["text"].split("sf 2c0000: ")[1][:5] or r["text"].split("sf 2c0000: ")[1].split()[17] == "00")
+run("PTT while recording", REC + "tone 700 300\nsig 44600000 150 0\nrun 2000\nsig 0 0 0\n" + P % 400, lambda r: r["on"] == 1 and off(r))
+run("PTT while playing", REC + CALL % (700, 300, 3000) + PLAY % 1000 + P % 400, lambda r: r["on"] == 1 and off(r))
+run("recording and the spectrum don't meet", REC + "tone 700 300\nsig 44600000 150 0\nrun 2000\nmat 1 1 900 3000\nmat 3 3 90 1500\n", lambda r: r["on"] == 0)
+run("the radio is audible while it records", REC + CALL % (700, 300, 2000), heard)
 # the scan's keys, with 40 channels from 150.000 in steps of 25 kHz and a signal on channel 10
 import tempfile
 b = bytearray(open(S, "rb").read()); bcd = lambda f: bytes(int(("%08d" % f)[k:k + 2], 16) for k in (6, 4, 2, 0))

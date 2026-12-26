@@ -58,6 +58,16 @@ int keyScan(void);
 extern volatile u8 keyQ[16], keyW, keyNow, lightDuty;
 void toneOut(u32 hz);
 void reboot(void);
+typedef int16_t s16;
+#define ASEC 4064	/* bytes of sound in a flash sector, behind 32 that describe it */
+extern u8 *aBuf;
+extern volatile u16 aIn, aOut, aPeak;
+extern volatile u8 aMode, aMarks;
+extern volatile s32 aGain;
+extern s32 aVal, aIdx;
+extern struct Mark { s16 val; u8 idx; } aMark[2];
+void audioStart(int mode);
+void audioStop(void);
 void uartTx(u8 b);
 extern u8 rxb[16];
 extern volatile u16 rxn;
