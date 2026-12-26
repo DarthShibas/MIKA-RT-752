@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Runs the firmware in the emulator. test.py emulator mcu128k.bin spi4m.bin"""
+"""Runs the firmware in the emulator. test.py emulator mcu128k.bin spi4m.bin [which tests]"""
 import subprocess, sys, re
 E, M, S = sys.argv[1:4]
 bad = 0
 def run(name, script, check, motor=False):
     global bad
+    if len(sys.argv) > 4 and not re.search(sys.argv[4], name): return
     o = subprocess.run([E, M, S], input="adc 8 3050\nbk 1\npins 2\n" + script + "\nstat\n", capture_output=True, text=True, timeout=300).stdout
     ev = [l for l in o.splitlines() if re.match(r"BKW (30|33|36)=|P(B7|A13|C15)=|REBOOT|WATCHDOG|FAULT", l)]
     on, tx, t0, dur, pa = 0, False, 0, [], False
@@ -61,7 +62,7 @@ run("VFO 230 MHz", B + VFO + keys("230000") + P % 400, lambda r: r["on"] == 0)
 run("33 cm only receives", B + VFO + keys("906500") + P % 400, lambda r: r["on"] == 0 and "BKW 39=0567" in r["text"])
 SP = "settle 4\nalso 14694000 170\nalso 125200000 170\n" + B + "mat 1 1 900 900\n"
 run("spectrum waits for the meter, finds the signal and gives the gain back", SP + "run 4000\nmat 2 2 90 1500\n", lambda r: r["on"] == 0 and "PC15=1" in r["text"].split("BKW 7e=b03e")[-1] and "BKW 7e=303e" in r["text"].split("BKW 7e=b03e")[-1])
-run("23 cm spectrum, then PTT", SP + "mat 0 1 90 200\n" * 4 + "run 9000\nmat 3 0 90 500\n" + P % 400, lambda r: r["on"] == 0 and "BKW 39=0776" in r["text"])
+run("23 cm spectrum, then PTT", SP + "mat 0 1 90 200\n" * 5 + "run 9000\nmat 3 0 90 500\n" + P % 400, lambda r: r["on"] == 0 and "BKW 39=0776" in r["text"])
 run("GMRS in the VFO", B + VFO + keys("462550") + P % 400, lambda r: r["on"] == 1 and off(r))
 run("GMRS repeater input in the VFO", B + VFO + keys("467675") + P % 400, lambda r: r["on"] == 1 and off(r))
 run("next to a GMRS channel stays silent", B + VFO + keys("462570") + P % 400, lambda r: r["on"] == 0)
@@ -91,9 +92,14 @@ fm = lambda r: re.findall(r"^FM (\w\w=\w+)", r["text"], re.M)
 def last(r, n): return re.findall(r"^%s=(\w+)" % n, r["text"], re.M)[-1]
 SET = ["02=0002", "02=c069", "04=0400", "05=86ad", "06=8000", "07=5f1a"]  # what the factory's firmware sends
 run("FM broadcast is set up like the factory does it", FM + keys("983") + "run 800\n", lambda r: fm(r)[:6] == SET and fm(r)[-1] == "03=1c50" and last(r, "PC15") == "1" and last(r, "BKW 33")[-1] == "0")
-run("FM seek finds the next station", FM + keys("950") + "mat 4 3 90 2500\n", lambda r: fm(r)[-1] == "03=1c50" and r["on"] == 0)
+run("FM seek finds the next station", FM + keys("950") + "mat 1 3 90 2500\n", lambda r: fm(r)[-1] == "03=1c50" and r["on"] == 0)
+run("holding UP finds the next station, holding DOWN the one before", FM + keys("950") + "mat 2 2 1200 2500\nmat 2 1 1200 2500\n", lambda r: fm(r)[-1] == "03=0850" and "03=1c50" in fm(r) and r["on"] == 0)
+LIST = lambda r: re.findall(r"^sf 3e8080: (.*)", r["text"], re.M)
+run("stations are saved, listed and removed", FM + keys("983") + "mat 3 0 90 1500\n" + keys("903") + "mat 3 0 90 1500\nspeek 3e8080 24\n" + keys("950") + "mat 4 3 90 900\nmat 2 2 90 900\nmat 3 0 90 1500\nspeek 3e8080 24\n",
+    lambda r: LIST(r)[0].startswith("d7 03 53 74 61 74 69 6f 6e 20 31 20 87 03 53") and LIST(r)[1].startswith("d7 03 53") and LIST(r)[1].endswith("ff " * 11 + "ff") and fm(r)[-1] == "03=0850" and off(r))
+run("the FM band of the spectrum plays a station", "fmst 983\nalso 9830000 150\n" + B + "mat 1 1 900 900\n" + "mat 1 1 90 300\n" * 0 + "mat 0 1 90 300\n" * 2 + "run 3000\nmat 2 2 90 1500\nmat 3 0 90 2000\n", lambda r: "03=1c50" in fm(r) and last(r, "PC15") == "1" and off(r))
 run("a call stops FM, and it comes back", "fmst 983\n" + B + "mat 2 2 90 300\nmat 0 3 1000 1500\nsig 44600000 150 0\nrun 1500\nsig 0 0 0\nrun 2500\n", lambda r: fm(r).count("02=c069") == 2 and fm(r).count("02=0000") == 1 and heard(r) and last(r, "PC15") == "1")
-run("FM with RDS goes on seeking and tuning", "rds 93ed ROCK_98 Example\n" + FM + "run 6000\nmat 4 3 90 2500\n" + keys("983") + "run 3000\n", lambda r: fm(r)[-1] == "03=1c50" and r["on"] == 0)
+run("FM with RDS goes on seeking and tuning", "rds 93ed ROCK_98 Example\n" + FM + "run 6000\nmat 1 3 90 2500\n" + keys("983") + "run 3000\n", lambda r: fm(r)[-1] == "03=1c50" and r["on"] == 0)
 run("FM off before transmitting", FM + P % 500, lambda r: r["on"] <= 1 and off(r) and fm(r)[-1] == "02=0000" and last(r, "PC15") == "0")
 run("FM on a radio without the chip", "fmchip 0\n" + FM + "run 1500\n", lambda r: last(r, "PC15") == "0" and not fm(r))
 run("FM leaves nothing behind", FM + "mat 3 3 90 800\nmat 5 2 400 700\n", lambda r: r["on"] == 1 and off(r) and fm(r)[-1] == "02=0000")

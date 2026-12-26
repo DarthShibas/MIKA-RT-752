@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v1.4 for the Radtel RT-752
+# MIKA v1.5 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,14 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v1.5
+
+- **30 FM stations with names** instead of ten presets; those are taken over at the first start. KITSUNE CPS has them on its FM memory
+  page. A station saved on the radio gets its call letters if it sends RDS
+- **FM radio has the same keys on all MIKA and KITSUNE radios:** UP and DOWN tune by 0.1 MHz, held they look for a station, `*` looks
+  for the next one up, `#` changes to the list and back, MENU saves the station or takes it out, digits type a frequency
+- **Spectrum:** a new band, FM RADIO. It shows the stations, plays them through the FM chip, and MENU goes on with the FM page
 
 ## New in v1.4
 
@@ -118,8 +126,8 @@ Transmit only where you are licensed to.
 Voice prompts. There is no scrambler: it isn't allowed on the amateur bands.
 
 ## Install
-Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v1.4**. No keys to hold.
+Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D): choose **Radtel RT-752**, open **Firmware**, make the
+full backup, then choose **Install MIKA v1.5**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.
@@ -143,6 +151,9 @@ These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 3
 
 In the spectrum: UP and DOWN go to the next signal, 2 and 5 change the band, 6 and 9 the level a signal must have, 3 FM or AM,
 7 lets go of a signal, MENU takes it along, MODE leaves.
+
+In the FM radio: UP, DOWN and the knob tune, or go through the list; hold UP or DOWN to look for a station; * the next one up, # list or
+frequency, MENU save or remove, MODE leaves. The yellow keys always go through the list.
 
 ## Build
 `source/build.sh` makes the same file as in `firmware/`, byte for byte, with clang 18. `source/emulator` runs a firmware image on

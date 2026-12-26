@@ -19,11 +19,11 @@ typedef struct {
 	u16 seq;
 	u8 v[26];
 	u16 ch[2];	/* channel number, 0-511: both sides use the same list */
-	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8 */
+	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list */
 	Chan vfo[2];
 	char dtmf[18];
 	u8 k[24];	/* what the buttons do; v0.3 has its checksum here, v0.4 behind 18 of them */
-	u16 fm, fmP[10];	/* FM broadcast: last one and presets, in 100 kHz */
+	u16 fm, fmP[10];	/* FM broadcast: last one, and the presets up to v1.4, in 100 kHz */
 	u16 sum;
 } Set;
 #define OLDSET offsetof(Set, k)
@@ -827,6 +827,7 @@ typedef struct { char name[11]; u8 am, wide, raster; u16 step; u32 from, to; } B
 static const Band bands[] = {
 	{ "10M HAM", 1, 0, 0, 500, 2800000, 2970000 },
 	{ "6M HAM", 1, 0, 2, 1000, 5000000, 5400000 },
+	{ "FM RADIO", 1, 2, 0, 20000, 8810000, 10790000 },	/* the FM chip plays it */
 	{ "AIRCRAFT", 2, 1, 0, 2500, 11800000, 13700000 },
 	{ "2M HAM", 1, 1, 2, 1250, 14400000, 14800000 },
 	{ "EMERGENCY1", 1, 0, 1, 1250, 15080000, 15600000 },	/* police, fire, ambulance, local services */
@@ -843,13 +844,17 @@ static const Band bands[] = {
 #define SPH 62
 #define lvl big.sec	/* 0.5 dB, one per column */
 #define spt ((u16 *)(big.sec + 160))	/* strongest step of the column */
-static u8 bandNo = 3, specAm, specN, lvLo, lvHi, margin = 20, closeAt, dwell = 6, passNo, passes;
+#define FMR (bands[bandNo].wide == 2)
+static u8 bandNo = 4, specAm, specN, lvLo, lvHi, margin = 20, closeAt, dwell = 6, passNo, passes;
 static int specAt;	/* selected column */
 static int wish;	/* UP or DOWN pressed before there was a picture */
 static u16 specPts;
 static u32 specF;
 static bool held, listen, restart;
 static bool cable(void);
+static bool fmStart(void);
+static void fmStop(void);
+static void openPage(int p);
 static void keys(void);
 static void drawMain(void);
 static void knob(void);
@@ -1058,6 +1063,19 @@ static void listenTo(void)
 {
 	int quiet = 0, s = set.side, n = 0;
 	listen = false;
+	if (FMR) {
+		set.fm = specF / 10000;
+		if (!fmStart()) { held = false; specState("NO CHIP"); return; }
+		light();
+		specState("LISTEN");
+		specRead();
+		while (!specBreak() && held && quiet < 50) { wait(10); quiet = fmRead(11) >> 9 < 12 ? quiet + 1 : 0; }
+		fmStop();
+		if (!specOn || txOn) return;
+		specTune();
+		specState(held ? "HOLD" : "");
+		return;
+	}
 	cur[s] = specChan();
 	rfRx(s);
 	wait(20);
@@ -1154,6 +1172,7 @@ static void specKey(int k)
 	case K3: specAm = specAm == 2 ? 1 : 2; listen = held; specRead(); return;
 	case K7: held = false; specState(""); specRead(); return;
 	case KMENU:	/* take it along */
+		if (FMR) { specOn = false; fmStop(); set.fm = specF / 10000; loadSide(s); rfRx(s); openPage(P_FM); touchSet(); return; }
 		set.vfo[s] = specChan();
 		if ((specAm == 2) == (specF >= 10800000 && specF < 13700000)) set.vfo[s].am = 0;
 		set.mr[s] = 0;
@@ -1644,6 +1663,40 @@ static int wxBest(void)
  * The chip has its own receiver. The radio goes on listening to its channels: a call stops the music, and it comes back
  * half a second after the call. The steps and values are the factory's. */
 static u8 fmBars;
+/* 30 stations with names, behind the names of the zones */
+#define NFM 30
+#define FMST (ZONES + 128)
+static struct { u16 f; char name[10]; } fst[NFM];
+static bool fmList;	/* UP and DOWN go through the stations */
+static u8 fmAt;
+static bool fmHas(int i) { return fst[i].f >= 875 && fst[i].f <= 1080; }
+static void fmSave(void) { sfUpdate(FMST, fst, sizeof fst); }
+static void fmName(int i, const char *s)	/* a name, or "Station 7" */
+{
+	char b[16] = "Station ";
+	if (*s) str(b, s); else num(b + 8, i + 1, 1);
+	memset(fst[i].name, ' ', 10);
+	for (int n = 0; n < 10 && b[n]; n++) fst[i].name[n] = b[n];
+}
+static void fmLoad(void)
+{
+	sfRead(FMST, fst, sizeof fst);
+	if (set.rev > 3) return;
+	for (int i = 0; i < 10; i++) if (set.fmP[i] && !fmHas(i)) {	/* the ten presets of older versions */
+		fmName(i, "");
+		fst[i].f = set.fmP[i];
+	}
+	fmSave();
+	set.rev = 4;
+	setDirty = 1;
+}
+static int fmFind(void) { for (int i = 0; i < NFM; i++) if (fst[i].f == set.fm) return i; return -1; }
+static bool fmNext(int d)	/* the next station of the list */
+{
+	int i = fmAt;
+	for (int n = 0; n < NFM; n++) { i = (i + d + NFM) % NFM; if (fmHas(i)) { fmAt = i; return true; } }
+	return false;
+}
 static void fmStop(void)
 {
 	if (!fmPlay) return;
@@ -1794,8 +1847,10 @@ static void fmSeek(int d)	/* the chip looks for the next station */
 	redraw = true;
 	u16 v = 0;
 	u32 t = ms;
+	u8 k = keyNow;	/* held down to start it */
+	fmList = false;
 	fmWrite(2, 0xC169 | (d > 0 ? 0x200 : 0));
-	do { wait(40); v = fmRead(10); } while (!(v & 0x4000) && ms - t < 6000 && (keyNow == KNONE || ms - t < 400));
+	do { wait(40); v = fmRead(10); if (keyNow == KNONE) k = KNONE; } while (!(v & 0x4000) && ms - t < 6000 && keyNow == k);
 	fmWrite(2, 0xC069);
 	int f = 870 + (v & 0x3FF);
 	if (f < 875 || f > 1080) f = set.fm;
@@ -1803,23 +1858,37 @@ static void fmSeek(int d)	/* the chip looks for the next station */
 	note = 0;
 	if (v & 0x2000) say("No station found");
 }
-static int fmPre(void) { for (int i = 0; i < 10; i++) if (set.fmP[i] == set.fm) return i; return -1; }
+/* The keys are the same on all MIKA and KITSUNE radios: UP and DOWN 0.1 MHz or the next station of the list, held: look for a
+ * station; * the next one up; # list or frequency; MENU saves the station or takes it out; digits a frequency */
+static void rdsCall(char *p);
 static void fmKey(int k, int d)
 {
-	int i = fmPre();
-	if (d) fmTune((set.fm - 875 + d + 206) % 206 + 875);
-	else if (k == KSTAR || k == KHASH) fmSeek(k == KSTAR ? -1 : 1);
-	else if (k == KAB || k == KX) {	/* presets */
-		int e = k == KAB ? 1 : 9, n;
-		if (i < 0) i = k == KAB ? 9 : 0;
-		for (n = 0; n < 10; n++) { i = (i + e) % 10; if (set.fmP[i]) { fmTune(set.fmP[i]); break; } }
-		if (n == 10) say("MENU saves a preset");
-	} else if (k == KMENU) {
-		if (i >= 0) { set.fmP[i] = 0; say("Preset removed"); }
+	int i = fmFind();
+	if (d || k == KAB || k == KX) {	/* the yellow keys go through the list too */
+		if (d && !fmList) fmTune((set.fm - 875 + d + 206) % 206 + 875);
 		else {
-			for (i = 0; i < 10 && set.fmP[i]; ) i++;
-			if (i < 10) { set.fmP[i] = set.fm; say("Preset saved"); } else say("Presets are full");
+			if (i >= 0) fmAt = i;
+			if (fmNext(k == KX || d < 0 ? -1 : 1)) fmTune(fst[fmAt].f); else say("MENU saves a station");
 		}
+	} else if (k == KSTAR) fmSeek(1);
+	else if (k == KHASH) {
+		fmList = !fmList;
+		if (fmList && i < 0) {
+			fmAt = NFM - 1;
+			if (fmNext(1)) fmTune(fst[fmAt].f); else { fmList = false; say("MENU saves a station"); }
+		}
+	} else if (k == KMENU) {
+		if (i >= 0) { memset(&fst[i], 0xFF, sizeof fst[0]); fmAt = i; fmList = false; say("Station removed"); }
+		else {
+			for (i = 0; i < NFM && fmHas(i); ) i++;
+			if (i == NFM) { say("The list is full"); return; }
+			char c[12] = "";
+			if (LOCKED) rdsCall(c);	/* its call letters, when it sends them */
+			fmName(i, c);
+			fst[i].f = set.fm;
+			say("Station saved");
+		}
+		fmSave();
 	} else if (k <= K9) {
 		if (typedN > 3) typedN = 0;
 		typed[typedN++] = '0' + k; typedAt = ms;
@@ -1827,6 +1896,7 @@ static void fmKey(int k, int d)
 			int f = 0;
 			for (i = 0; i < typedN; i++) f = f * 10 + typed[i] - '0';
 			typedN = 0;
+			fmList = false;
 			if (f < 875 || f > 1080) say("87.5 to 108 MHz"); else fmTune(f);
 		}
 	}
@@ -2028,10 +2098,18 @@ static void drawPage(void)
 		text(&FS, 14, 114, "* alert only   MODE back", th[T_INK], th[T_INK]);
 		break; }
 	case P_FM: {
-		int i = fmPre();
-		p = str(b, i < 0 ? "" : "PRESET ");
-		if (i >= 0) num(p, i + 1, 1);
-		head("FM BROADCAST", b);
+		int i;
+		const int st = fmFind();
+		char t[24];
+		b[0] = 0;
+		if (st >= 0) { memcpy(b, fst[st].name, 10); b[10] = 0; for (int n = 0; n < 10; n++) if (b[n] < 32 || b[n] > 126) b[n] = 0; }
+		p = str(t, fmList ? "FM LIST " : "FM BROADCAST");
+		if (fmList) {
+			int at = 0, all = 0;
+			for (int n = 0; n < NFM; n++) if (fmHas(n)) { all++; at += n <= st; }
+			p = num(p, at, 1); *p++ = '/'; num(p, all, 1);
+		}
+		head(t, b);
 		setBg(14, 114, T_UP);
 		box(0, 14, 160, 114);
 		if (typedN) { for (i = 0; i < typedN; i++) b[i] = typed[i]; b[i] = '_'; b[i + 1] = 0; }
@@ -2071,10 +2149,10 @@ static void drawPage(void)
 		} else {
 			static const char *const pt[32] = { "", "News", "Information", "Sports", "Talk", "Rock", "Classic Rock", "Adult Hits", "Soft Rock", "Top 40", "Country", "Oldies", "Soft", "Nostalgia", "Jazz", "Classical", "Rhythm and Blues", "Soft R&B", "Foreign Language", "Religious Music", "Religious Talk", "Personality", "Public", "College", "Spanish Talk", "Spanish Music", "Hip Hop", "", "", "Weather", "Emergency Test", "EMERGENCY" };
 			if (rds.pty < 32 && fmPlay) text(&FS, 14, 71, pt[rds.pty], th[T_ACC], th[T_ACC]);
-			text(&FS, 14, 86, "* # seek   0-9 MHz", th[T_NAME], th[T_NAME]);
-			text(&FS, 14, 99, "Yellow keys: presets", th[T_NAME], th[T_NAME]);
+			text(&FS, 14, 86, fmList ? "UP/DOWN station   # MHz" : "* seek   # list   0-9 MHz", th[T_NAME], th[T_NAME]);
+			text(&FS, 14, 99, "Hold UP or DOWN: seek", th[T_NAME], th[T_NAME]);
 		}
-		text(&FS, 14, 114, "MENU save   MODE back", th[T_INK], th[T_INK]);
+		text(&FS, 14, 114, st < 0 ? "MENU save   MODE back" : "MENU remove   MODE back", th[T_INK], th[T_INK]);
 		if (note) drawNote();
 		break; }
 	case P_COPY:
@@ -2550,6 +2628,7 @@ static void keys(void)
 	}
 	if (txOn && !voxTx && keyNow == KNONE) txEnd();
 	if (done || ms - heldAt <= 700) return;
+	if ((down == KUP || down == KDOWN) && page == P_FM && !menuOn) { done = true; light(); if (!locked) { fmSeek(down == KUP ? 1 : -1); touchSet(); } return; }
 	if (down == KUP || down == KDOWN) { heldAt = ms - 600; light(); if (!locked && !specOn) { if (menuOn) menuKey(down); else if (page) pageKey(down); else stepKey(down == KUP ? 1 : -1); } return; }
 	done = true;
 	light();
@@ -2732,6 +2811,7 @@ int main(void)
 	volts = battery();
 	setLoad();
 	chInit();
+	fmLoad();
 	recInit();
 	theme();
 	lcdInit();
