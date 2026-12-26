@@ -4,7 +4,7 @@
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
-> **Test version. It has run in an emulator only, not yet on a real radio.** Make the full backup first: it brings the old
+> **Test version.** Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, spectrum and scan have worked on one real radio. Its power has not been measured yet. Make the full backup first: it brings the old
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
