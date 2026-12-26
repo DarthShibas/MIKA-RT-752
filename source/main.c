@@ -19,7 +19,7 @@ typedef struct {
 	u16 seq;
 	u8 v[26];
 	u16 ch[2];	/* channel number, 0-511: both sides use the same list */
-	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list */
+	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list, 5 since v1.9: the settings all radios share */
 	Chan vfo[2];
 	char dtmf[18];
 	u8 k[24];	/* what the buttons do; v0.3 has its checksum here, v0.4 behind 18 of them */
@@ -46,7 +46,10 @@ static struct { u8 sec[4096]; } big __attribute__((aligned(4)));	/* one flash se
 
 static const u32 steps[] = { 250, 500, 625, 833, 1000, 1250, 2500, 5000, 10000, 100000 };	/* 10 Hz */
 static const u8 limits[S_ALL] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1, NZONE, 2, 1, 1, 5, 4, 1 };
-static const u8 keyDef[H_N] = { 20, 2, 3, 10, 5, 1, 11, 8, 7, 12, 1, 1, 13, 19, 14, 20, 2, 6, 16, 9 };
+/* The buttons as they come, the same on all MIKA and KITSUNE radios: 0 FM, 1 scan, 2 A/B, 3 channels or VFO, 4 copy, 5 weather, 6 power,
+ * 7 VOX, 8 reverse, 9 last heard; upper side key power, held spectrum; lower side key weather, held monitor */
+static const u8 keyDef[H_N] = { 20, 2, 6, 16, 10, 12, 5, 22, 13, 11, 3, 1, 13, 19, 14, 20, 2, 6, 16, 9 };
+static const u8 setDef[S_N] = { 3, 5, 1, 0, 4, 1, 4, 0, 5, 12, 0, 1, 2, 0, 1, 4, 1, 1, 0, 2, 0, 0, 0, 0, 0, 1 };
 
 static u16 sum16(const u8 *p, u32 n) { u16 s = 0x5AA5; while (n--) s = (u16)(s << 1 | s >> 15) + *p++; return s; }
 static u32 bcd(const u8 *p)
@@ -195,10 +198,9 @@ static void setLoad(void)
 		if ((!ok || (int16_t)(t.seq - set.seq) > 0)) { set = t; ok = true; }
 	}
 	if (!ok) {
-		static const u8 def[S_N] = { 3, 5, 1, 0, 3, 1, 4, 0, 1, 2, 0, 1, 2, 0, 1, 4, 1, 1, 0, 2, 0, 0, 0, 0, 0, 1 };
 		Set1 o;
 		memset(&set, 0, sizeof set);
-		memcpy(set.v, def, S_N);
+		memcpy(set.v, setDef, S_N);
 		memcpy(set.k, keyDef, H_N);
 		set.vfo[0] = (Chan){ 14652000, 14652000, 0xFFFF, 0xFFFF, 1, 0, 0, 1, 0 };
 		set.vfo[1] = (Chan){ 44600000, 44600000, 0xFFFF, 0xFFFF, 1, 0, 0, 1, 0 };
@@ -1379,7 +1381,7 @@ enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_ARS, M_SAVE,
 static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Auto shift (VFO)", "Save to channel", "Channel name",
 	"Delete channel", "In scan", "Channel's zone", "Zone", "Scan resumes", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
 	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Key beep", "Vibrate", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob", "VOX", "VOX ends after", "Record calls", "Recordings",
-	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold #", "Hold yellow right", "Hold MODE", "Hold yellow left",
+	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold #", "Hold yellow right", "Hold EXIT", "Hold yellow left",
 	"Press *", "Press yellow right", "Press #", "Press yellow left", "Update mode", "About" };
 static const u8 mSet[M_N] = { [M_SQL] = S_SQL + 1, [M_STEP] = S_STEP + 1, [M_ARS] = S_ARS + 1, [M_ZONE] = S_ZONE + 1, [M_RESUME] = S_RESUME + 1, [M_DUAL] = S_DUAL + 1,
 	[M_WX] = S_WX + 1, [M_BUSY] = S_BUSY + 1, [M_TAIL] = S_TAIL + 1, [M_TOT] = S_TOT + 1, [M_MIC] = S_MIC + 1, [M_ROGER] = S_ROGER + 1, [M_THEME] = S_THEME + 1,
@@ -1629,7 +1631,7 @@ static void leavePage(bool tune)
 static void openPage(int p);
 
 #define NQUICK H_HELD
-static const char *const hName[] = { "Side 1", "Side 2", "#", "Yellow right", "MODE", "Yellow left" };
+static const char *const hName[] = { "Side 1", "Side 2", "#", "Yellow right", "EXIT", "Yellow left" };
 
 static s32 listStep(s32 n, int d)	/* the next used channel, or -1 */
 {
@@ -1673,8 +1675,8 @@ static int wxBest(void)
  * The chip has its own receiver. The radio goes on listening to its channels: a call stops the music, and it comes back
  * half a second after the call. The steps and values are the factory's. */
 static u8 fmBars;
-/* 30 stations with names, behind the names of the zones */
-#define NFM 30
+/* 40 stations with names, behind the names of the zones */
+#define NFM 40
 #define FMST (ZONES + 128)
 static struct { u16 f; char name[10]; } fst[NFM];
 static bool fmList;	/* UP and DOWN go through the stations */
@@ -1698,6 +1700,20 @@ static void fmLoad(void)
 	}
 	fmSave();
 	set.rev = 4;
+	setDirty = 1;
+}
+/* Once, with v1.9: the buttons and settings that are the same on all MIKA and KITSUNE radios. The theme, the zone, the squelch, the direction of
+ * the knob and the pad, and the recorder stay as they were chosen */
+static void unify(void)
+{
+	if (set.rev > 4) return;
+	u8 keep[] = { S_THEME, S_UD, S_KNOB, S_ZONE, S_SQL }, was[5];
+	for (int i = 0; i < 5; i++) was[i] = set.v[keep[i]];
+	memcpy(set.v, setDef, S_N);
+	for (int i = 0; i < 5; i++) set.v[keep[i]] = was[i];
+	memcpy(set.k, keyDef, H_N);
+	SV(S_VOX) = 0;
+	set.rev = 5;
 	setDirty = 1;
 }
 static int fmFind(void) { for (int i = 0; i < NFM; i++) if (fst[i].f == set.fm) return i; return -1; }
@@ -2018,7 +2034,7 @@ static void drawPage(void)
 			if (n < 10) num(c, n, 1); else str(c, hName[n - 10]);
 			row(i, n == li, b, c);
 		}
-		foot("MENU start   MODE back");
+		foot("MENU start   EXIT back");
 		break;
 	case P_LIST: {
 		s32 top = li, q;
@@ -2051,7 +2067,7 @@ static void drawPage(void)
 			str(p, t < 60 ? " s ago" : t < 3600 ? " min ago" : " h ago");
 			row(i, i == li, b, c);
 		}
-		foot("MENU go   MODE back");
+		foot("MENU go   EXIT back");
 		break;
 	case P_ZONE: {	/* all channels first, then the zones that have some */
 		u8 z[NZONE + 1], n = 0, at = 0;
@@ -2067,7 +2083,7 @@ static void drawPage(void)
 			if (q == set.v[S_ZONE]) str(p, " *");
 			row(i, q == li, b, c);
 		}
-		foot("MENU choose   MODE back");
+		foot("MENU choose   EXIT back");
 		break; }
 	case P_REC: {	/* the newest first */
 		u16 at[7];
@@ -2090,7 +2106,7 @@ static void drawPage(void)
 			p = num(p, t / 60, 1); *p++ = ':'; num(p, t % 60, 2);
 			row(i, top + i == li, c, b);
 		}
-		foot(playing ? "MENU stop   MODE back" : "MENU play  * delete  MODE back");
+		foot(playing ? "MENU stop   EXIT back" : "MENU play  * delete  EXIT back");
 		break; }
 	case P_WX: {
 		head("WEATHER", wxOnly ? "ALERT ONLY" : "");
@@ -2105,7 +2121,7 @@ static void drawPage(void)
 		const char *l1 = wxAlert ? "Weather alert. Stay on," : wxOnly ? "Silent until an alert" : "NOAA weather radio";
 		text(&FS, 14, 84, l1, th[T_NAME], th[T_NAME]);
 		if (wxAlert) text(&FS, 14, 96, "the message comes now.", th[T_NAME], th[T_NAME]);
-		text(&FS, 14, 114, "* alert only   MODE back", th[T_INK], th[T_INK]);
+		text(&FS, 14, 114, "* alert only   EXIT back", th[T_INK], th[T_INK]);
 		break; }
 	case P_FM: {
 		int i;
@@ -2162,7 +2178,7 @@ static void drawPage(void)
 			text(&FS, 14, 86, fmList ? "UP/DOWN station   # MHz" : "* seek   # list   0-9 MHz", th[T_NAME], th[T_NAME]);
 			text(&FS, 14, 99, "Hold UP or DOWN: seek", th[T_NAME], th[T_NAME]);
 		}
-		text(&FS, 14, 114, st < 0 ? "MENU save   MODE back" : "MENU remove   MODE back", th[T_INK], th[T_INK]);
+		text(&FS, 14, 114, st < 0 ? "MENU save   EXIT back" : "MENU remove   EXIT back", th[T_INK], th[T_INK]);
 		if (note) drawNote();
 		break; }
 	case P_COPY:
@@ -2173,7 +2189,7 @@ static void drawPage(void)
 			text(&FM, 14, 34, "Listening...", th[T_ACC], th[T_ACC]);
 			text(&FS, 14, 62, "Hold the other radio close", th[T_NAME], th[T_NAME]);
 			text(&FS, 14, 74, "and transmit with it.", th[T_NAME], th[T_NAME]);
-			text(&FS, 14, 114, "MODE back", th[T_INK], th[T_INK]);
+			text(&FS, 14, 114, "EXIT back", th[T_INK], th[T_INK]);
 			break;
 		}
 		freq(b, cp.f, 5);
@@ -2185,7 +2201,7 @@ static void drawPage(void)
 			text(&FM, 14, 62, b, th[T_INK], th[T_INK]);
 			text(&FS, 14, 90, "MENU use it   * save it", th[T_NAME], th[T_NAME]);
 		}
-		text(&FS, 14, 114, "MODE back   0 again", th[T_INK], th[T_INK]);
+		text(&FS, 14, 114, "EXIT back   0 again", th[T_INK], th[T_INK]);
 		break;
 	case P_DTMF:
 		head("DTMF CODE", "");
@@ -2196,7 +2212,7 @@ static void drawPage(void)
 		{ int n = p - b; char *q = n > 11 ? b + n - 11 : b; text(&FM, 14, 40, q, th[T_DIG], th[T_DIG]); }
 		text(&FS, 14, 70, "Type it, then hold PTT:", th[T_NAME], th[T_NAME]);
 		text(&FS, 14, 82, "it is sent, then you speak", th[T_NAME], th[T_NAME]);
-		text(&FS, 14, 114, "DOWN delete   MODE back", th[T_INK], th[T_INK]);
+		text(&FS, 14, 114, "DOWN delete   EXIT back", th[T_INK], th[T_INK]);
 		break;
 	case P_NAME:
 		p = num(b, set.ch[set.side] + 1, 3);
@@ -2212,7 +2228,7 @@ static void drawPage(void)
 		text(&FS, 12, 68, "0-9 letters, press again", th[T_NAME], th[T_NAME]);
 		text(&FS, 12, 80, "for the next letter", th[T_NAME], th[T_NAME]);
 		text(&FS, 12, 92, "UP/DOWN place   * delete", th[T_NAME], th[T_NAME]);
-		text(&FS, 12, 114, "MENU save   MODE back", th[T_INK], th[T_INK]);
+		text(&FS, 12, 114, "MENU save   EXIT back", th[T_INK], th[T_INK]);
 	}
 	if (note) drawNote();
 	redraw = false;
@@ -2577,7 +2593,7 @@ static void onKey(int k, bool longPress)
 	if (locked && k < KS1) { say("Hold * to unlock"); return; }
 	if (specOn) { if (!longPress) specKey(k); return; }
 	if (menuOn) { if (!longPress) menuKey(k); return; }
-	if (page) { if (!longPress) pageKey(k); return; }
+	if (page) { if (!longPress) pageKey(k); else if (k <= K9 && page == (set.k[k] == 20 ? P_FM : set.k[k] == 12 ? P_WX : P_NONE)) leavePage(true); return; }	/* the key that opened it */
 	if (longPress) {
 		if (k <= K9) actKey(set.k[k]);
 		else if (k == KMENU) openPage(P_QUICK);
@@ -2603,7 +2619,7 @@ static void onKey(int k, bool longPress)
 	case KEXIT:
 		if (scanning) { scanHere(); break; }
 		if (monitor || reverse) { bool v = reverse; monitor = reverse = false; if (v) applySide(); redraw = true; break; }
-		vfoKey();
+		actKey(6);	/* side A or B */
 	}
 }
 static bool pttWait;	/* released first, before it can transmit again */
@@ -2822,6 +2838,7 @@ int main(void)
 	setLoad();
 	chInit();
 	fmLoad();
+	unify();
 	recInit();
 	theme();
 	lcdInit();

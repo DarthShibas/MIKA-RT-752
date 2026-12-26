@@ -25,7 +25,7 @@ def run(name, script, check, motor=False):
     print("ok  " if ok else "BAD ", name, "" if ok else {k: v for k, v in r.items() if k != "text"})
 B = "run 3500\n"
 P = "mat 5 2 %d 700\n"
-VFO = "mat 3 3 100 300\n"
+VFO = "mat 4 3 100 300\n"  # the # key
 def keys(s): return "".join("mat %d %d 90 160\n" % dict(zip("4560123789", [(0,0),(0,1),(0,2),(0,3),(1,0),(1,1),(1,2),(4,0),(4,1),(4,2)]))[c] for c in s)
 off = lambda r: not r["tx"] and not r["pa"]
 run("PTT transmits and stops", B + P % 500, lambda r: r["on"] == 1 and off(r) and 400 < r["dur"][0] < 800)
@@ -45,7 +45,7 @@ run("time limit", B + "mat 3 0 90 200\n" + keys("21") + "mat 3 0 90 200\n" + "ma
 run("crash while transmitting", B + "matd 5 2 1\nrun 500\ncrash\nrun 300\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
 run("hang while transmitting", B + "matd 5 2 1\nrun 500\nhang\nrun 4000\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
 run("scan, then PTT", B + "mat 1 3 90 1500\n" + P % 400, lambda r: r["on"] == 1 and off(r))
-run("PTT in the spectrum", B + "mat 1 1 900 900\n" + P % 400, lambda r: r["on"] == 1 and off(r))
+run("PTT in the spectrum", B + "mat 5 3 900 900\n" + P % 400, lambda r: r["on"] == 1 and off(r))
 run("all keys, twice", B + "".join("mat %d %d 90 200\n" % (c, r) for _ in "ab" for c in range(5) for r in range(4)), lambda r: r["on"] == 0)
 run("calibration is never touched", B + "mat 3 0 90 200\n" * 6 + "run 6000\nspeek 2200 4\nspeek 23e0 6\n", lambda r: "00 dc dc dc" in r["text"] and "13 10 27 24" in r["text"])
 def heard(r):  # the chip's audio stage and its FM audio are on when the amplifier goes on, as in the factory's firmware
@@ -60,7 +60,7 @@ run("a signal is audible", B + "mat 2 2 90 200\nsig 44600000 150 0\nrun 1500\n",
 run("VFO 223.500", B + VFO + keys("223500") + P % 400, lambda r: r["on"] == 1 and off(r) and "PB7=1" in r["text"] and "BKW 33=0136" not in r["text"])
 run("VFO 230 MHz", B + VFO + keys("230000") + P % 400, lambda r: r["on"] == 0)
 run("33 cm only receives", B + VFO + keys("906500") + P % 400, lambda r: r["on"] == 0 and "BKW 39=0567" in r["text"])
-SP = "settle 4\nalso 14694000 170\nalso 125200000 170\n" + B + "mat 1 1 900 900\n"
+SP = "settle 4\nalso 14694000 170\nalso 125200000 170\n" + B + "mat 5 3 900 900\n"
 run("spectrum waits for the meter, finds the signal and gives the gain back", SP + "run 4000\nmat 2 2 90 1500\n", lambda r: r["on"] == 0 and "PC15=1" in r["text"].split("BKW 7e=b03e")[-1] and "BKW 7e=303e" in r["text"].split("BKW 7e=b03e")[-1])
 run("23 cm spectrum, then PTT", SP + "mat 0 1 90 200\n" * 5 + "run 9000\nmat 3 0 90 500\n" + P % 400, lambda r: r["on"] == 0 and "BKW 39=0776" in r["text"])
 run("GMRS in the VFO", B + VFO + keys("462550") + P % 400, lambda r: r["on"] == 1 and off(r))
@@ -97,7 +97,7 @@ run("holding UP finds the next station, holding DOWN the one before", FM + keys(
 LIST = lambda r: re.findall(r"^sf 3e8080: (.*)", r["text"], re.M)
 run("stations are saved, listed and removed", FM + keys("983") + "mat 3 0 90 1500\n" + keys("903") + "mat 3 0 90 1500\nspeek 3e8080 24\n" + keys("950") + "mat 4 3 90 900\nmat 2 2 90 900\nmat 3 0 90 1500\nspeek 3e8080 24\n",
     lambda r: LIST(r)[0].startswith("d7 03 53 74 61 74 69 6f 6e 20 31 20 87 03 53") and LIST(r)[1].startswith("d7 03 53") and LIST(r)[1].endswith("ff " * 11 + "ff") and fm(r)[-1] == "03=0850" and off(r))
-run("the FM band of the spectrum plays a station", "fmst 983\nalso 9830000 150\n" + B + "mat 1 1 900 900\n" + "mat 1 1 90 300\n" * 0 + "mat 0 1 90 300\n" * 2 + "run 3000\nmat 2 2 90 1500\nmat 3 0 90 2000\n", lambda r: "03=1c50" in fm(r) and last(r, "PC15") == "1" and off(r))
+run("the FM band of the spectrum plays a station", "fmst 983\nalso 9830000 150\n" + B + "mat 5 3 900 900\n" + "mat 1 1 90 300\n" * 0 + "mat 0 1 90 300\n" * 2 + "run 3000\nmat 2 2 90 1500\nmat 3 0 90 2000\n", lambda r: "03=1c50" in fm(r) and last(r, "PC15") == "1" and off(r))
 run("a call stops FM, and it comes back", "fmst 983\n" + B + "mat 2 2 90 300\nmat 0 3 1000 1500\nsig 44600000 150 0\nrun 1500\nsig 0 0 0\nrun 2500\n", lambda r: fm(r).count("02=c069") == 2 and fm(r).count("02=0000") == 1 and heard(r) and last(r, "PC15") == "1")
 run("FM with RDS goes on seeking and tuning", "rds 93ed ROCK_98 Example\n" + FM + "run 6000\nmat 1 3 90 2500\n" + keys("983") + "run 3000\n", lambda r: fm(r)[-1] == "03=1c50" and r["on"] == 0)
 run("FM off before transmitting", FM + P % 500, lambda r: r["on"] <= 1 and off(r) and fm(r)[-1] == "02=0000" and last(r, "PC15") == "0")
@@ -154,11 +154,11 @@ run("a long one, with a slow memory chip", REC.replace("250", "400") + "run 2500
 run("a crackle isn't kept", REC + CALL % (700, 300, 100) + "speek 2c0000 18\n", lambda r: r["text"].split("sf 2c0000: ")[1].split()[17] in ("00", "ff") and "4d 4b" not in r["text"].split("sf 2c0000: ")[1][:5] or r["text"].split("sf 2c0000: ")[1].split()[17] == "00")
 run("PTT while recording", REC + "tone 700 300\nsig 44600000 150 0\nrun 2000\nsig 0 0 0\n" + P % 400, lambda r: r["on"] == 1 and off(r))
 run("PTT while playing", REC + CALL % (700, 300, 3000) + PLAY % 1000 + P % 400, lambda r: r["on"] == 1 and off(r))
-run("recording and the spectrum don't meet", REC + "tone 700 300\nsig 44600000 150 0\nrun 2000\nmat 1 1 900 3000\nmat 3 3 90 1500\n", lambda r: r["on"] == 0)
+run("recording and the spectrum don't meet", REC + "tone 700 300\nsig 44600000 150 0\nrun 2000\nmat 5 3 900 3000\nmat 3 3 90 1500\n", lambda r: r["on"] == 0)
 run("the radio is audible while it records", REC + CALL % (700, 300, 2000), heard)
-# power: what goes to the transmitter's level. Held 4: the next power
+# power: what goes to the transmitter's level. Held 6: the next power
 def level(v, narrow=None): return lambda r: r["on"] == 1 and off(r) and [x for x in re.findall(r"BKW 36=(\w+)", r["text"]) if x != "00ff"] == [v] and (narrow is None or (r["text"].split("BKW 30=0200")[0].rsplit("BKW 43=", 1)[1][:4] == "3048") == narrow)
-PW = lambda f, n: B + VFO + keys(f) + "mat 0 0 900 300\n" * n + P % 400
+PW = lambda f, n: B + VFO + keys(f) + "mat 0 2 900 300\n" * n + P % 400
 run("146.520 at high power", PW("146520", 2), level("dcff"))
 run("GMRS 462.550 at high power", PW("462550", 2), level("dcff"))
 run("GMRS 462.5625: never more than medium", PW("462562", 2), level("9aff"))
