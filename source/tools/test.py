@@ -97,6 +97,11 @@ run("FM with RDS goes on seeking and tuning", "rds 93ed ROCK_98 Example\n" + FM 
 run("FM off before transmitting", FM + P % 500, lambda r: r["on"] <= 1 and off(r) and fm(r)[-1] == "02=0000" and last(r, "PC15") == "0")
 run("FM on a radio without the chip", "fmchip 0\n" + FM + "run 1500\n", lambda r: last(r, "PC15") == "0" and not fm(r))
 run("FM leaves nothing behind", FM + "mat 3 3 90 800\nmat 5 2 400 700\n", lambda r: r["on"] == 1 and off(r) and fm(r)[-1] == "02=0000")
+# a theme chosen in the menu is there after the power was cut at once
+MENU24 = B + "mat 3 0 90 200\n" + keys("24") + "mat 3 0 90 200\n" + "mat 2 2 90 150\n" * 4
+kept = lambda r: any(l.split()[2:6] == ["39", "37", "4b", "4d"] and l.split()[11] == "04" for l in r["text"].splitlines() if l.startswith("sf 3f"))
+run("a chosen theme is saved at once", MENU24 + "mat 3 0 90 200\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
+run("PTT while choosing keeps it too", MENU24 + P % 300 + "run 900\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
 # the scan's keys, with 40 channels from 150.000 in steps of 25 kHz and a signal on channel 10
 import tempfile
 b = bytearray(open(S, "rb").read()); bcd = lambda f: bytes(int(("%08d" % f)[k:k + 2], 16) for k in (6, 4, 2, 0))

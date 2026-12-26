@@ -150,16 +150,24 @@ static s32 chFree(void)
 	return -1;
 }
 
+static void say(const char *s);
 static void setSave(void)
 {
+	Set t;
 	set.seq++;
 	set.sum = sum16((u8 *)&set, offsetof(Set, sum));
-	u32 a = SETA + (set.seq & 1) * 0x1000;	/* two copies, in turn */
-	sfErase(a);
-	sfWrite(a, &set, sizeof set);
 	setDirty = 0;
+	for (int i = 0; i < 3; i++) {	/* two copies, in turn; read back, and the other place if this one doesn't take it */
+		u32 a = SETA + ((set.seq + i / 2) & 1) * 0x1000;
+		sfErase(a);
+		sfWrite(a, &set, sizeof set);
+		sfRead(a, &t, sizeof t);
+		if (!memcmp(&t, &set, sizeof t)) return;
+	}
+	say("Settings not saved");
 }
 static void touchSet(void) { setDirty = ms | 1; }
+static void saveTask(void);
 static void setLoad(void)
 {
 	Set t;
@@ -976,6 +984,7 @@ static void specStart(void)
 }
 static bool specBreak(void)	/* true: stop what you are doing */
 {
+	saveTask();
 	cable();
 	keys();
 	if (specOn) knob();
@@ -1310,7 +1319,7 @@ static void menuKey(int k)
 		s32 m = mMax(mi) + 1;
 		if (d) { mv = (mv + d + m) % m; if (ISKEY(mi) && mv == 4) mv += d; mdN = 0; if (mi == M_THEME) { set.v[S_THEME] = mv; theme(); } if (mi == M_BRIGHT) { set.v[S_BRIGHT] = mv; lightSet(); } }
 		else if (k <= K9 && mi == M_SAVE) { md = mdN ? md * 10 + k : k; mdN = (mdN + 1) % 3; if (md >= 1 && md <= NCH) mv = md - 1; }
-		else if (k == KMENU) { editing = false; menuOn = mi != M_SAVE && mi != M_DEL; mPut(mi, mv); }
+		else if (k == KMENU) { editing = false; menuOn = mi != M_SAVE && mi != M_DEL; mPut(mi, mv); if (setDirty) setSave(); }
 		else if (k == KEXIT) { editing = false; if (mi == M_THEME || mi == M_BRIGHT) { set.v[mSet[mi] - 1] = mvWas; theme(); lightSet(); } }
 		else return;
 	} else {
@@ -2249,6 +2258,7 @@ static void keys(void)
 			typedN = 0;
 			bool code = page == P_DTMF;
 			scanStop();
+			if (editing && (mi == M_THEME || mi == M_BRIGHT)) touchSet();	/* it stays as it is shown */
 			scanning = monitor = reverse = menuOn = editing = false;
 			leavePage(false);
 			if (specOn) { specOn = false; loadSide(set.side); }
@@ -2401,6 +2411,9 @@ alert:
 	if (set.v[S_DUAL] && !reverse && (!page || page == P_FM)) rfRx(act ^ 1);
 }
 
+/* Soon after the last change: the radio's switch cuts the power without a warning */
+static void saveTask(void) { if (setDirty && (s32)(ms - setDirty) > 600 && !txOn && !editing) setSave(); }
+
 int main(void)
 {
 	hwInit();
@@ -2438,6 +2451,7 @@ int main(void)
 		keys();
 		for (int i = 0; i < 8; i++) knob();
 		radioTask();
+		saveTask();
 		if (note && ms - noteAt > 1300) { note = 0; redraw = true; }
 		if (typedN && ms - typedAt > 5000) { typedN = 0; redraw = true; }
 		if (ms - bat > 1000) {
@@ -2446,7 +2460,6 @@ int main(void)
 			if (!txOn) volts = battery();
 			if (o != volts / 10 && !menuOn && !page && lit) drawStatus();
 			if (page == P_HEARD && lit) redraw = true;
-			if (setDirty && ms - setDirty > 3000 && !txOn && !editing) setSave();
 		}
 		static const u8 lt[] = { 0, 5, 10, 20, 30, 60, 1 };
 		if (lit && set.v[S_LIGHT] && !txOn && !audio && ms - keyAt > lt[set.v[S_LIGHT]] * 1000u) lightOut();

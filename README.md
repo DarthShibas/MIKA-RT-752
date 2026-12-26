@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v1.1 for the Radtel RT-752
+# MIKA v1.2 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,11 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v1.2
+
+- **Settings are saved at once.** Up to v1.1 it took about four seconds, so a theme or another setting was lost when the radio was
+  switched off sooner, and the start screen came up in the old theme. Every save is now read back and checked
 
 ## New in v1.1
 
@@ -99,7 +104,7 @@ Voice prompts, recording, VOX. There is no scrambler: it isn't allowed on the am
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v1.1**. No keys to hold.
+full backup, then choose **Install MIKA v1.2**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.
