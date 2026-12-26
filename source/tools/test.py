@@ -97,6 +97,17 @@ run("FM with RDS goes on seeking and tuning", "rds 93ed ROCK_98 Example\n" + FM 
 run("FM off before transmitting", FM + P % 500, lambda r: r["on"] <= 1 and off(r) and fm(r)[-1] == "02=0000" and last(r, "PC15") == "0")
 run("FM on a radio without the chip", "fmchip 0\n" + FM + "run 1500\n", lambda r: last(r, "PC15") == "0" and not fm(r))
 run("FM leaves nothing behind", FM + "mat 3 3 90 800\nmat 5 2 400 700\n", lambda r: r["on"] == 1 and off(r) and fm(r)[-1] == "02=0000")
+# without RDS, or with a weak signal, nothing is made up: the lines for the name and the kind of program stay empty
+import os
+T = tempfile.mkdtemp() if "tempfile" in globals() else __import__("tempfile").mkdtemp()
+def empty(r):
+    for i in range(40):
+        d = open(T + "/%d.ppm" % i, "rb").read(); w, h = map(int, d.split(b"\n", 2)[1].split()); px = d[-w * h * 3:]; k = h // 128
+        for y in range(54, 82):
+            row = px[y * k * w * 3:(y * k + 1) * w * 3]
+            if any(abs(row[a * k * 3 + c] - row[c + 12 * k]) > 24 for a in range(12, 150) for c in range(3)): return False
+    return True
+run("noise is not taken for RDS", "rdsnoise 100\n" + FM + "".join("run 1000\nshot %s/%d.ppm\n" % (T, i) for i in range(40)), empty)
 # a theme chosen in the menu is there after the power was cut at once
 MENU24 = B + "mat 3 0 90 200\n" + keys("24") + "mat 3 0 90 200\n" + "mat 2 2 90 150\n" * 4
 kept = lambda r: any(l.split()[2:6] == ["39", "37", "4b", "4d"] and l.split()[11] == "04" for l in r["text"].splitlines() if l.startswith("sf 3f"))

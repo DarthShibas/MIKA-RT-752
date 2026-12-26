@@ -43,13 +43,17 @@ static void fmdone(void){if(fmsk>0&&T()>=fmsk){int c=fr[3]>>6,d=fr[2]&0x200?1:-1
 static void fmreg(int r,u16 v){printf("FM %02x=%04x t=%.2f\n",r,v,T());fr[r&15]=v;if(r==2&&v==2)memset(fr,0,sizeof fr);if(r==3&&v&16)fr[10]=0x4000|v>>6;if(r==2&&v&0x100){fr[10]=0;fmsk=T()+300;}}
 /* RDS from the station: 11.4 groups a second, name and text by turns; every rdserr-th group has a damaged last word */
 static char fmps[9]="        ",fmrt[65];static int fmpi,rdserr;static u16 rb[4];static int rlast=-1;
-static bool rdsnow(void){bool st=0;for(int j=0;j<fsn;j++)if(fst[j]==870+(fr[3]>>6))st=1;if(!st||!(fr[2]&8)||!fmpi)return 0;int g=T()/87.6;if(g!=rlast){rlast=g;rb[0]=fmpi;int k=g/2;if(g&1&&fmrt[0]){int n=strlen(fmrt),q=k%((n+4)/4);char t[68];memset(t,32,68);memcpy(t,fmrt,n);if(n<64)t[n]=13;rb[1]=2<<12|5<<5|q;rb[2]=t[q*4]<<8|t[q*4+1];rb[3]=t[q*4+2]<<8|t[q*4+3];}
+/* rdsnoise n: of 100 groups so many are noise, whose words change one after the other */
+static int rnoise;static bool rgarb;static u16 rn4[4],rerr;static int rnl=-1;
+static bool rdsreal(void);
+static bool rdsnow(void){bool r=rdsreal();int g=T()/87.6,q=T()/21.9;if(!rnoise||!(fr[2]&8))return rgarb=0,r;if(q!=rnl){rnl=q;srand(g*7919+1);rgarb=rand()%100<rnoise;rerr=rand()%16;bool up=rand()&1;srand(q*104729+5);if(up)rn4[q&3]=rand()>>7;}return rgarb?rerr<9&&T()-g*87.6<40:r;}
+static bool rdsreal(void){bool st=0;for(int j=0;j<fsn;j++)if(fst[j]==870+(fr[3]>>6))st=1;if(!st||!(fr[2]&8)||!fmpi)return 0;int g=T()/87.6;if(g!=rlast){rlast=g;rb[0]=fmpi;int k=g/2;if(g&1&&fmrt[0]){int n=strlen(fmrt),q=k%((n+4)/4);char t[68];memset(t,32,68);memcpy(t,fmrt,n);if(n<64)t[n]=13;rb[1]=2<<12|5<<5|q;rb[2]=t[q*4]<<8|t[q*4+1];rb[3]=t[q*4+2]<<8|t[q*4+3];}
  else{int q=k%4;rb[1]=5<<5|q;rb[2]=0xe0e0;const char*nm=fmps;static const char*const W[4]={"Slavonic"," Dance, ","Op.72/2 ","Antonin "};if(fmps[0]=='~')nm=W[(int)(T()/4500)&3];rb[3]=nm[q*2]<<8|nm[q*2+1];}if(rdserr&&g%rdserr==0)rb[3]^=rand()&0x1f1f;}return T()-g*87.6<40;}
 static void i2cedge(bool c0,bool d0,bool c,bool d){
  if(c0&&c&&d0&&!d){ia=1;ic=ib=0;ird=0;ish=0;iout=1;return;} if(c0&&c&&!d0&&d){ia=0;iout=1;return;} if(!ia)return;
  if(!c0&&c){if(++ic<=8&&!ird)ish=ish<<1|d;}
  if(c0&&!c){ if(ic==8){ if(ird)iout=1; else{int y=ish&255;iout=!(fmchip&&(ib?1:(y>>1)==0x11)); if(iout)ia=0; else if(ib==0){if(y&1)ird=1;}else if(ib==1)ireg=y;else if(ib==3)fmreg(ireg,ish&0xffff);} if(!iout&&ib==0&&(ish&1))ird=1; }
-  else if(ic==9){ic=0;ib++;iout=1;} if(ird&&ib>0&&ic<8){fmdone();bool rn=rdsnow();u16 w=ireg==0?0x5804:ireg==10?(fr[10]&0x7fff)|rn<<15:ireg>=12&&ireg<16?rb[ireg-12]:ireg==11?((({int k=0;for(int j=0;j<fsn;j++)if(fst[j]==870+(fr[3]>>6))k=1;k;})?50:11)<<9|0x80):fr[ireg&15];int n=(ib-1)*8+ic;iout=n<16?w>>(15-n)&1:1;} } }
+  else if(ic==9){ic=0;ib++;iout=1;} if(ird&&ib>0&&ic<8){fmdone();bool rn=rdsnow();u16 w=ireg==0?0x5804:ireg==10?(fr[10]&0x7fff)|rn<<15:ireg>=12&&ireg<16?(rgarb?rn4:rb)[ireg-12]:ireg==11?((({int k=0;for(int j=0;j<fsn;j++)if(fst[j]==870+(fr[3]>>6))k=1;k;})?50:11)<<9|0x80|(rgarb?rerr:0)):fr[ireg&15];int n=(ib-1)*8+ic;iout=n<16?w>>(15-n)&1:1;} } }
 static void gpio(int p,u32 n){if(p==1&&txc){spiadv();if(txc&&((P[1].odt^n)&0x444)){static int k;if(k++<4)printf("BUSCUT: select or data/command line moved with %d bytes still to go pc=%05x t=%.2f\n",txc,curpc&0xfffff,T());}}u32 o=P[p].odt;P[p].odt=n;if(p==1&&!(o>>6&1)&&(n>>6&1))sfend();
   if(p==1&&(n>>14&1)&&((o^n)&0x1200)){bool dm=(P[1].mode>>18&3)==1;if((o^n)>>9&1&&(o^n)>>12&1){i2cedge(o>>12&1,dm?o>>9&1:1,n>>12&1,dm?o>>9&1:1);}else i2cedge(o>>12&1,dm?o>>9&1:1,n>>12&1,dm?n>>9&1:1);}
   if(p==1){if((o>>14&1)&&!(n>>14&1)){bkn=0;bksh=0;}if(!(n>>14&1)&&!(o>>12&1)&&(n>>12&1))bkedge(n>>13&1);}

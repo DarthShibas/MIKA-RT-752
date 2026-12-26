@@ -554,6 +554,7 @@ static inline void pxB(u16 c)
 	if ((unsigned)(wcy - bY) < (unsigned)bH) bandPx[(wcy - bY) * 160 + wx0 + wcx] = c;
 	if (++wcx == ww) { wcx = 0; wcy++; }
 }
+static void rdsPoll(void);
 static void banded(void (*f)(int), int arg, int y, int h)
 {
 	bool rd = redraw;
@@ -567,6 +568,7 @@ static void banded(void (*f)(int), int arg, int y, int h)
 		for (int i = 0; i < 160 * bH; i++) lcdPx(bandPx[i]);
 		lcdEnd();
 		feed();
+		rdsPoll();
 	}
 	redraw = rd;
 }
@@ -1446,9 +1448,30 @@ static void fmStop(void)
 }
 /* RDS: the chip decodes it, 11 groups of four words a second. It doesn't tell which of the last two words are damaged,
  * so a letter is shown when it first comes, and changed only when another one has come twice. */
-static struct { u16 pi, piT, last[4]; u8 pty, ab; char ps[9], psT[8], psL[8]; u8 seg, clean, names; char rt[65], rtT[64]; } rds;
-static void rdsClear(void) { memset(&rds, 0, sizeof rds); rds.ab = 255; rds.pty = 255; }
-static void rdsPut(char *now, char *was, int i, u8 c)
+static struct { u16 pi, last[4]; u8 sure, pty, ptyT, ab, abT; char ps[9], psT[8], psL[8]; u8 seg, names; char rt[65], rtT[64]; } rds;
+#define LOCKED (rds.sure >= 6)	/* the same station number again and again: this is a station, not noise */
+static struct { u16 w[4]; u8 e; } rq[4];
+static u8 rqIn, rqOut;
+static void rdsClear(void) { memset(&rds, 0, sizeof rds); rds.ab = rds.abT = rds.pty = rds.ptyT = 255; rqOut = rqIn; }
+/* Fetches a group when the chip says that it has a complete one, also while the screen is being drawn */
+static void rdsPoll(void)
+{
+	static bool was;
+	static u32 at, got;
+	if (!fmPlay || ms - at < 8) return;
+	at = ms;
+	bool now = fmRead(10) >> 15;
+	if (!now) { was = false; return; }
+	if (was && ms - got < 80) return;	/* had this one */
+	was = true;
+	got = ms;
+	u8 n = rqIn & 3;
+	for (int i = 0; i < 4; i++) rq[n].w[i] = fmRead(12 + i);
+	rq[n].e = fmRead(11) & 15;
+	for (int i = 0; i < 4; i++) if (fmRead(12 + i) != rq[n].w[i]) return;	/* changing just now */
+	if ((u8)(rqIn - rqOut) < 4) rqIn++;
+}
+static void rdsPut(char *now, char *was, int i, u8 c, bool good)
 {
 	if (c == 13) {	/* the text ends here */
 		if (was[i] == 13 && now[i]) { now[i] = 0; redraw = true; }
@@ -1456,17 +1479,16 @@ static void rdsPut(char *now, char *was, int i, u8 c)
 		return;
 	}
 	if (c < 32 || c > 126) c = ' ';
-	if ((was[i] == c || !now[i]) && now[i] != c) { now[i] = c; redraw = true; }
+	if ((was[i] == c || (good && !now[i])) && now[i] != c) { now[i] = c; redraw = true; }
 	was[i] = c;
 }
-static void rdsName(int i, u16 v, bool good)	/* the name comes in four parts and is shown as a whole: many stations change it all the time */
+static void rdsName(int i, u16 v)	/* the name comes in four parts and is shown as a whole: many stations change it all the time */
 {
-	if (!i) { rds.seg = 0; rds.clean = 1; }
+	if (!i) { rds.seg = 0; }
 	if (rds.seg != i) { rds.seg = 9; return; }	/* one was missed: wait for the next beginning */
-	if (!good) rds.clean = 0;
 	for (int k = 0; k < 2; k++) { u8 c = v >> (8 - 8 * k); rds.psT[i * 2 + k] = c < 32 || c > 126 ? ' ' : c; }
 	if (++rds.seg < 4) return;
-	if (((rds.clean && !rds.names) || !memcmp(rds.psT, rds.psL, 8)) && memcmp(rds.ps, rds.psT, 8)) {
+	if (!memcmp(rds.psT, rds.psL, 8) && memcmp(rds.ps, rds.psT, 8)) {
 		memcpy(rds.ps, rds.psT, 8);
 		if (rds.names < 9) rds.names++;
 		redraw = true;
@@ -1475,34 +1497,46 @@ static void rdsName(int i, u16 v, bool good)	/* the name comes in four parts and
 }
 static void rdsTask(void)
 {
-	static u32 at;
-	if (ms - at < 20) return;
-	at = ms;
-	u16 w[4], e = fmRead(11) & 15;
+	rdsPoll();
+	if (rqOut == rqIn) return;
+	u16 *w = rq[rqOut & 3].w;
+	u8 e = rq[rqOut & 3].e;
+	rqOut++;
 	if ((e & 3) > 1 || e > 7) return;	/* first two words: more than a few repaired bits */
-	for (int i = 0; i < 4; i++) w[i] = fmRead(12 + i);	/* they stay until the next group: none is missed while drawing */
-	for (int i = 0; i < 4; i++) if (fmRead(12 + i) != w[i]) return;	/* changing just now */
-	if (!memcmp(w, rds.last, 8)) return;	/* still the same group */
+	if (!memcmp(w, rds.last, 8)) return;	/* nothing new */
 	memcpy(rds.last, w, 8);
-	if (w[0] == rds.piT && w[0] != rds.pi) { rds.pi = w[0]; redraw = true; }
-	bool sure = w[0] == rds.pi;
-	rds.piT = w[0];
-	if (!sure) return;
+	/* Without RDS, or with a weak signal, the chip finds groups in the noise. Their station number is another one every time */
+	bool was = LOCKED;
+	if (w[0] == rds.pi && w[0]) { if (rds.sure < 20) rds.sure += 2; }
+	else {
+		if (rds.sure) rds.sure--;
+		if (was && !rds.sure) redraw = true;
+		if (!rds.sure) { u16 l = w[0]; rdsClear(); rds.pi = l; rds.sure = 2; }
+		return;
+	}
+	if (!LOCKED) return;
+	if (!was) redraw = true;
 	u8 pty = w[1] >> 5 & 31;
-	if (pty != rds.pty) { rds.pty = pty; redraw = true; }
+	if (pty == rds.ptyT && pty != rds.pty) { rds.pty = pty; redraw = true; }
+	rds.ptyT = pty;
 	int g = w[1] >> 11;	/* group and version */
-	if (g < 2) rdsName(w[1] & 3, w[3], !e);
+	if (g < 2) rdsName(w[1] & 3, w[3]);
 	else if (g == 4 || g == 5) {
-		u8 ab = w[1] >> 4 & 1;
-		if (ab != rds.ab) { rds.ab = ab; memset(rds.rt, 0, 65); memset(rds.rtT, 0, 64); redraw = true; }	/* a new text */
-		if (g == 4) for (int i = 0; i < 4; i++) rdsPut(rds.rt, rds.rtT, (w[1] & 15) * 4 + i, w[2 + i / 2] >> (i & 1 ? 0 : 8));
-		else for (int i = 0; i < 2; i++) rdsPut(rds.rt, rds.rtT, (w[1] & 15) * 2 + i, w[3] >> (8 - 8 * i));
+		u8 ab = w[1] >> 4 & 1, t = rds.abT;
+		rds.abT = ab;
+		if (ab != rds.ab) {
+			if (ab != t) return;	/* a new text, when it comes twice */
+			rds.ab = ab; memset(rds.rt, 0, 65); memset(rds.rtT, 0, 64); redraw = true;
+		}
+		if (g == 4) for (int i = 0; i < 4; i++) rdsPut(rds.rt, rds.rtT, (w[1] & 15) * 4 + i, w[2 + i / 2] >> (i & 1 ? 0 : 8), !e);
+		else for (int i = 0; i < 2; i++) rdsPut(rds.rt, rds.rtT, (w[1] & 15) * 2 + i, w[3] >> (8 - 8 * i), !e);
 	}
 }
 static void rdsCall(char *p)	/* US call letters from the station's number */
 {
 	u32 n = rds.pi;
 	*p = 0;
+	if (!LOCKED) return;
 	if (n >> 8 == 0xAF) n = (n & 0xFF) << 8;
 	else if (n >> 12 == 0xA) n = (n & 0xF00) << 4 | (n & 0xFF);
 	if (n < 0x1000 || n > 39247) return;
