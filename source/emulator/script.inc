@@ -4,7 +4,7 @@ int main(int c,char**v){ // emu mcu128k.bin spi4m.bin < script   (mcu file may b
   FILE*f=fopen(v[1],"rb");memset(fl,0xff,sizeof fl);size_t n0=fread(fl,1,sizeof fl,f);fclose(f);(void)n0;f=fopen(v[2],"rb");if(fread(sf,1,sizeof sf,f)<sizeof sf)puts("short spi");fclose(f);
   for(int i=0;i<32;i++)adcval[i]=2000; setvbuf(stdout,0,_IOLBF,0);reset();char ln[512];
   while(fgets(ln,sizeof ln,stdin)){char a[8][64];int n=sscanf(ln,"%63s %63s %63s %63s %63s %63s",a[0],a[1],a[2],a[3],a[4],a[5]);if(n<1||a[0][0]=='/')continue;
-    if(!strcmp(a[0],"run"))run(atof(a[1]));
+    if(!strcmp(a[0],"run"))run(atof(a[1]));else if(!strcmp(a[0],"echo"))puts(a[1]);
     else if(!strcmp(a[0],"pins"))tracepins=atoi(a[1]);else if(!strcmp(a[0],"spi"))tracespi=atoi(a[1]);
     else if(!strcmp(a[0],"shot"))shot(a[1]);
     else if(!strcmp(a[0],"mat")){int k=atoi(a[1]),r=atoi(a[2]);mat[k]|=1<<r;run(n>3?atof(a[3]):120);mat[k]=0;run(n>4?atof(a[4]):250);}

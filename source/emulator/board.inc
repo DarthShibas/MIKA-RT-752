@@ -44,7 +44,7 @@ static void fmreg(int r,u16 v){printf("FM %02x=%04x t=%.2f\n",r,v,T());fr[r&15]=
 /* RDS from the station: 11.4 groups a second, name and text by turns; every rdserr-th group has a damaged last word */
 static char fmps[9]="        ",fmrt[65];static int fmpi,rdserr;static u16 rb[4];static int rlast=-1;
 static bool rdsnow(void){bool st=0;for(int j=0;j<fsn;j++)if(fst[j]==870+(fr[3]>>6))st=1;if(!st||!(fr[2]&8)||!fmpi)return 0;int g=T()/87.6;if(g!=rlast){rlast=g;rb[0]=fmpi;int k=g/2;if(g&1&&fmrt[0]){int n=strlen(fmrt),q=k%((n+4)/4);char t[68];memset(t,32,68);memcpy(t,fmrt,n);if(n<64)t[n]=13;rb[1]=2<<12|5<<5|q;rb[2]=t[q*4]<<8|t[q*4+1];rb[3]=t[q*4+2]<<8|t[q*4+3];}
- else{int q=k%4;rb[1]=5<<5|q;rb[2]=0xe0e0;rb[3]=fmps[q*2]<<8|fmps[q*2+1];}if(rdserr&&g%rdserr==0)rb[3]^=rand()&0x1f1f;}return T()-g*87.6<40;}
+ else{int q=k%4;rb[1]=5<<5|q;rb[2]=0xe0e0;const char*nm=fmps;static const char*const W[4]={"Slavonic"," Dance, ","Op.72/2 ","Antonin "};if(fmps[0]=='~')nm=W[(int)(T()/4500)&3];rb[3]=nm[q*2]<<8|nm[q*2+1];}if(rdserr&&g%rdserr==0)rb[3]^=rand()&0x1f1f;}return T()-g*87.6<40;}
 static void i2cedge(bool c0,bool d0,bool c,bool d){
  if(c0&&c&&d0&&!d){ia=1;ic=ib=0;ird=0;ish=0;iout=1;return;} if(c0&&c&&!d0&&d){ia=0;iout=1;return;} if(!ia)return;
  if(!c0&&c){if(++ic<=8&&!ird)ish=ish<<1|d;}

@@ -859,12 +859,14 @@ static void settle(void)	/* how long the meter needs on this band: watch it come
 	const Band *b = &bands[bandNo];
 	u8 t[3], v[32];
 	falls = true;
+	lvLo = 255;
 	for (int k = 0; k < 3; k++) {
 		tuneTo(b->from + (b->to - b->from) / 4 * (k + 1));
 		for (int i = 0; i < 32; i++) { wait(1); v[i] = level(); }
 		int sum = 0, i;
 		for (i = 20; i < 32; i++) sum += v[i];
 		sum /= 12;
+		if (sum - 8 < lvLo) lvLo = sum > 8 ? sum - 8 : 0;
 		for (i = 17; i >= 0; i--) {	/* four at a time: noise is not a change */
 			int d = (v[i] + v[i + 1] + v[i + 2] + v[i + 3]) / 4 - sum;
 			if (d > 6 || d < -6) break;
@@ -874,6 +876,8 @@ static void settle(void)	/* how long the meter needs on this band: watch it come
 		feed();
 	}
 	u8 hi = t[0] > t[1] ? t[0] : t[1], lo = t[0] < t[1] ? t[0] : t[1], m = t[2] > hi ? hi : t[2] < lo ? lo : t[2];
+	if (lvLo > 175) lvLo = 175;
+	lvHi = lvLo + 80;	/* until the first sweep is done */
 	dwell = m < 4 ? 4 : m > 16 ? 16 : m;
 }
 static u8 noise(int c)	/* around a column: the average of what is below the average there */
@@ -1433,7 +1437,7 @@ static void fmStop(void)
 }
 /* RDS: the chip decodes it, 11 groups of four words a second. It doesn't tell which of the last two words are damaged,
  * so a letter is shown when it first comes, and changed only when another one has come twice. */
-static struct { u16 pi, piT, last[4]; u8 pty, ab; char ps[9], psT[8], rt[65], rtT[64]; } rds;
+static struct { u16 pi, piT, last[4]; u8 pty, ab; char ps[9], psT[8], psL[8]; u8 seg, clean, names; char rt[65], rtT[64]; } rds;
 static void rdsClear(void) { memset(&rds, 0, sizeof rds); rds.ab = 255; rds.pty = 255; }
 static void rdsPut(char *now, char *was, int i, u8 c)
 {
@@ -1446,15 +1450,29 @@ static void rdsPut(char *now, char *was, int i, u8 c)
 	if ((was[i] == c || !now[i]) && now[i] != c) { now[i] = c; redraw = true; }
 	was[i] = c;
 }
+static void rdsName(int i, u16 v, bool good)	/* the name comes in four parts and is shown as a whole: many stations change it all the time */
+{
+	if (!i) { rds.seg = 0; rds.clean = 1; }
+	if (rds.seg != i) { rds.seg = 9; return; }	/* one was missed: wait for the next beginning */
+	if (!good) rds.clean = 0;
+	for (int k = 0; k < 2; k++) { u8 c = v >> (8 - 8 * k); rds.psT[i * 2 + k] = c < 32 || c > 126 ? ' ' : c; }
+	if (++rds.seg < 4) return;
+	if (((rds.clean && !rds.names) || !memcmp(rds.psT, rds.psL, 8)) && memcmp(rds.ps, rds.psT, 8)) {
+		memcpy(rds.ps, rds.psT, 8);
+		if (rds.names < 9) rds.names++;
+		redraw = true;
+	}
+	memcpy(rds.psL, rds.psT, 8);
+}
 static void rdsTask(void)
 {
 	static u32 at;
 	if (ms - at < 20) return;
 	at = ms;
-	if (!(fmRead(10) & 0x8000)) return;
-	if ((fmRead(11) & 15) > 5) return;	/* first two words: more than a few repaired bits */
-	u16 w[4];
-	for (int i = 0; i < 4; i++) w[i] = fmRead(12 + i);
+	u16 w[4], e = fmRead(11) & 15;
+	if ((e & 3) > 1 || e > 7) return;	/* first two words: more than a few repaired bits */
+	for (int i = 0; i < 4; i++) w[i] = fmRead(12 + i);	/* they stay until the next group: none is missed while drawing */
+	for (int i = 0; i < 4; i++) if (fmRead(12 + i) != w[i]) return;	/* changing just now */
 	if (!memcmp(w, rds.last, 8)) return;	/* still the same group */
 	memcpy(rds.last, w, 8);
 	if (w[0] == rds.piT && w[0] != rds.pi) { rds.pi = w[0]; redraw = true; }
@@ -1464,7 +1482,7 @@ static void rdsTask(void)
 	u8 pty = w[1] >> 5 & 31;
 	if (pty != rds.pty) { rds.pty = pty; redraw = true; }
 	int g = w[1] >> 11;	/* group and version */
-	if (g < 2) for (int i = 0; i < 2; i++) rdsPut(rds.ps, rds.psT, (w[1] & 3) * 2 + i, w[3] >> (8 - 8 * i));
+	if (g < 2) rdsName(w[1] & 3, w[3], !e);
 	else if (g == 4 || g == 5) {
 		u8 ab = w[1] >> 4 & 1;
 		if (ab != rds.ab) { rds.ab = ab; memset(rds.rt, 0, 65); memset(rds.rtT, 0, 64); redraw = true; }	/* a new text */
@@ -1757,6 +1775,7 @@ static void drawPage(void)
 		rdsCall(c);
 		if (!fmPlay) text(&FS, 14, 56, audio ? "A call is coming in" : "...", th[T_ACC], th[T_ACC]);
 		else if (any || c[0]) {
+			if (rds.names > 1 && rds.rt[0] && c[0]) any = false;	/* pieces of the text instead of a name: the call letters are the better one */
 			text(&FM, 14, 53, any ? b : c, th[T_INK], th[T_INK]);
 			if (any) text(&FS, 146 - width(&FS, c), 57, c, th[T_ACC], th[T_ACC]);
 		}
@@ -2015,11 +2034,20 @@ static void lightOut(void)
 }
 static u16 heardCh;	/* scanning: where the last signal was */
 static u32 heardF;
+static int scanDir = 1;
+static bool parked;	/* scanning, and staying on the signal it found */
+static void scanHere(void)	/* the scan ends on the channel it is on */
+{
+	if (!scanning) return;
+	scanning = parked = false;
+	redraw = true;
+	loadSide(set.side); touchSet(); applySide();
+}
 static void scanStop(void)	/* stay where the last signal was, not where the scan happens to be */
 {
 	int s = set.side;
 	if (!scanning) return;
-	scanning = false;
+	scanning = parked = false;
 	redraw = true;
 	if (set.mr[s] ? set.ch[s] == heardCh : set.vfo[s].rx == heardF) return;
 	if (set.mr[s]) set.ch[s] = heardCh;
@@ -2059,7 +2087,23 @@ static bool scanNext(int d)
 	loadSide(s);
 	return false;
 }
-static void stepKey(int d) { scanning = reverse = false; if (!scanNext(d)) say("Zone is empty"); touchSet(); applySide(); }
+static void stepKey(int d)
+{
+	if (scanning) {	/* go on, that way */
+		scanDir = d;
+		parked = false;
+		if (!scanNext(d)) { scanning = false; say("None to scan"); return; }
+		rfRx(set.side);
+		scanAt = ms;
+		lostAt = ms - 3000;	/* don't wait for the signal just left */
+		redraw = true;
+		return;
+	}
+	reverse = false;
+	if (!scanNext(d)) say("Zone is empty");
+	touchSet();
+	applySide();
+}
 static void zoneGo(void)	/* both sides follow; a channel outside the zone changes to the first one in it */
 {
 	Chan k;
@@ -2095,8 +2139,8 @@ static void actKey(int a)
 	switch (a) {
 	case 1: monitor = !monitor; break;
 	case 2:
-		if (scanning) { scanStop(); break; }
-		scanning = true; heardCh = set.ch[s]; heardF = cur[s].rx; scanAt = ms; monitor = reverse = false;	/* nothing heard: back to here */
+		if (scanning) { scanHere(); break; }
+		scanning = true; parked = false; scanDir = 1; heardCh = set.ch[s]; heardF = cur[s].rx; scanAt = ms; monitor = reverse = false;	/* nothing heard: back to here */
 		break;
 	case 3: specOpen(); return;
 	case 5: mPut(M_PWR, (cur[s].pwr + 1) % 3); return;
@@ -2171,7 +2215,7 @@ static void onKey(int k, bool longPress)
 	switch (k) {
 	case KUP: stepKey(1); break;
 	case KDOWN: stepKey(-1); break;
-	case KMENU: scanStop(); menuOn = true; editing = reverse = false; redraw = true; break;
+	case KMENU: scanHere(); menuOn = true; editing = reverse = false; redraw = true; break;
 	case KAB: actKey(set.k[H_PR]); break;
 	case KX: actKey(set.k[H_PL]); break;
 	case KHASH: actKey(set.k[H_PHASH]); break;
@@ -2179,7 +2223,7 @@ static void onKey(int k, bool longPress)
 	case KS1: actKey(set.v[S_SK1]); break;
 	case KS2: actKey(set.v[S_SK2]); break;
 	case KEXIT:
-		if (scanning) { scanStop(); break; }
+		if (scanning) { scanHere(); break; }
 		if (monitor || reverse) { bool v = reverse; monitor = reverse = false; if (v) applySide(); redraw = true; break; }
 		vfoKey();
 	}
@@ -2304,7 +2348,7 @@ alert:
 		light();
 		if (set.v[S_VIB] && !monitor && !TUNED(page) && set.v[S_SQL] && ms - vibAt > 5000) { motor = 8; motorAt = ms; rfPins(pinsNow); }
 		openAt = ms;
-		if (scanning && set.v[S_RESUME] == 2) { heardCh = set.ch[set.side]; heardF = cur[set.side].rx; scanStop(); say("Found"); }
+		if (scanning && set.v[S_RESUME] == 2) parked = true;	/* UP, DOWN or the knob go on */
 		if (scanning) { heardCh = set.ch[set.side]; heardF = cur[set.side].rx; }
 		if (page != P_WX && page != P_COPY && !monitor && set.v[S_SQL]) hear();
 		redraw = true;
@@ -2315,7 +2359,7 @@ alert:
 	}
 	if (o) {
 		scanAt = dualAt = vibAt = ms;
-		if (!scanning || set.v[S_RESUME] != 1 || ms - openAt < 5000 || !scanNext(1)) return;
+		if (!scanning || set.v[S_RESUME] != 1 || ms - openAt < 5000 || keyNow != KNONE || !scanNext(scanDir)) return;
 		rfRx(set.side);	/* heard enough of this one */
 		redraw = true;
 		return;
@@ -2327,8 +2371,8 @@ alert:
 	if (TUNED(page)) return;
 	bool quiet = ms - lostAt > 2000;	/* stay a moment after a signal */
 	if (scanning) {
-		if ((quiet || !rssi) && ms - scanAt > 60 && !(busyAt && ms - busyAt < 250)) {
-			if (!scanNext(1)) { scanning = false; say("None to scan"); return; }
+		if (!parked && keyNow == KNONE && (quiet || !rssi) && ms - scanAt > 60 && !(busyAt && ms - busyAt < 250)) {
+			if (!scanNext(scanDir)) { scanning = false; say("None to scan"); return; }
 			rfRx(set.side);
 			scanAt = ms;
 			if (!page) drawSide(set.side);	/* every channel is shown; the receiver settles meanwhile */

@@ -97,5 +97,25 @@ run("FM with RDS goes on seeking and tuning", "rds 93ed ROCK_98 Example\n" + FM 
 run("FM off before transmitting", FM + P % 500, lambda r: r["on"] <= 1 and off(r) and fm(r)[-1] == "02=0000" and last(r, "PC15") == "0")
 run("FM on a radio without the chip", "fmchip 0\n" + FM + "run 1500\n", lambda r: last(r, "PC15") == "0" and not fm(r))
 run("FM leaves nothing behind", FM + "mat 3 3 90 800\nmat 5 2 400 700\n", lambda r: r["on"] == 1 and off(r) and fm(r)[-1] == "02=0000")
+# the scan's keys, with 40 channels from 150.000 in steps of 25 kHz and a signal on channel 10
+import tempfile
+b = bytearray(open(S, "rb").read()); bcd = lambda f: bytes(int(("%08d" % f)[k:k + 2], 16) for k in (6, 4, 2, 0))
+for i in range(250): b[0x8000 + 32 * i:0x8020 + 32 * i] = bcd(15000000 + i * 2500) * 2 + b"\xff" * 4 + bytes([0x80, 0x20, 8, 0, 0, 0, 0, 0]) + b"SCAN        " if i < 40 else b"\xff" * 32
+t = tempfile.NamedTemporaryFile(suffix=".bin"); t.write(b); t.flush(); S = t.name
+def tuned(r):  # the channels in the order the radio went through them, without repeats
+    w = [((int(x, 16) - 57792) % 65536) // 2500 + 1 for x in re.findall(r"BKW 38=(\w+)", r["text"].split("MARK")[-1])]
+    return [x for i, x in enumerate(w) if x <= 40 and (not i or w[i - 1] != x)]
+def ended(w):  # 11, 12 ... and then only the last one, and side B by turns
+    n = next(i for i, x in enumerate(w) if x != 11 + i)
+    return n > 3 and set(w[n:]) <= {w[n - 1], 4}
+SCAN = "sig 15022500 150 0\n" + B + "mat 1 0 900 1500\necho MARK\n"
+CLICK = {1: "in C14 0\nrun 20\nin C13 0\nrun 20\nrun 60\n", -1: "in C13 0\nrun 20\nin C14 0\nrun 20\nrun 60\n"}
+run("scan stays on the signal", SCAN + "run 2000\n", lambda r: tuned(r) in ([], [10]) and heard(r))
+run("UP goes on from it", SCAN + "mat 2 2 90 600\n", lambda r: tuned(r)[:5] == [11, 12, 13, 14, 15])
+run("DOWN goes on the other way", SCAN + "mat 3 1 90 600\n", lambda r: tuned(r)[:5] == [9, 8, 7, 6, 5])
+run("the knob goes on, one way", SCAN + CLICK[1] + "run 500\n", lambda r: tuned(r)[:4] in ([11, 12, 13, 14], [9, 8, 7, 6]))
+run("the knob goes on, the other way", SCAN + CLICK[-1] + "run 500\n", lambda r: tuned(r)[:4] in ([11, 12, 13, 14], [9, 8, 7, 6]))
+run("EXIT ends it on the signal", SCAN + "mat 3 3 90 3000\n" + P % 300, lambda r: set(tuned(r)) <= {10} and r["on"] == 1)
+run("EXIT ends it where it is", SCAN + "mat 2 2 90 600\nmat 3 3 90 3000\n" + P % 300, lambda r: ended(tuned(r)) and r["on"] == 1)
 print("failed:", bad)
 sys.exit(bad > 0)
