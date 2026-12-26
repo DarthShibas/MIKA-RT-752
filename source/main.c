@@ -244,7 +244,7 @@ static void setLoad(void)
 static u8 act;			/* side the radio is on now */
 static bool txOn, rxOpen, audio, monitor, scanning, amNow, reverse, asleep, wxPeek;
 static u16 gpioRf, rssi, micLevel;
-static u8 pwrCal[3];
+static u8 pwrCal[4];	/* low, mid, high, half a watt */
 static u32 txStart, busyAt, scanAt, dualAt, lostAt, keyAt;
 static const char *note;
 static u32 noteAt;
@@ -266,10 +266,9 @@ static bool gmrs(u32 f)	/* its 30 channels, not just anything between them */
 {
 	return ((f >= 46255000 && f <= 46272500) || (f >= 46755000 && f <= 46772500)) && (f - 46255000) % 1250 == 0;
 }
-static u8 txPower(const Chan *k)	/* the seven channels between the repeater inputs are for half a watt */
-{
-	return gmrs(k->tx) && k->tx >= 46755000 && (k->tx - 46755000) % 2500 ? 0 : k->pwr;
-}
+/* FCC 95.1767: the channels between the main ones are for 5 watts at 462 MHz and for half a watt, narrow, at 467 MHz */
+static bool between(u32 f) { return gmrs(f) && (f - 46255000) % 2500; }
+static u8 txPower(const Chan *k) { return !between(k->tx) ? k->pwr : k->tx > 46700000 ? 3 : k->pwr ? 1 : 0; }	/* 0 low, 1 mid, 2 high, 3 half a watt */
 static bool ham(u32 f) { return (f >= 14400000 && f <= 14800000) || (f >= 22200000 && f <= 22500000) || (f >= 42000000 && f <= 45000000); }
 
 /* Why this can't transmit, or 0. The VFO stays inside the US amateur bands and GMRS; a programmed channel may use the
@@ -330,6 +329,7 @@ static void rfInit(void)
 		u8 v = b[33];
 		pwrCal[l] = v < 20 || v > 220 ? def[l] : v;
 	}
+	pwrCal[3] = pwrCal[0] * 5 / 8;	/* measured on 70 cm: 1.28 W at low, and it grows faster than the square of this value */
 }
 static void rfMic(void) { static const u8 g[] = { 8, 12, 16, 22, 28 }; rfWrite(0x7D, 0xE900 | g[set.v[S_MIC]]); }	/* half dB; 16 is the factory's */
 static const Chan *cc(int s)	/* what this side listens to: with reverse, where the others transmit to the repeater */
@@ -453,7 +453,7 @@ static bool txBegin(int s)
 	motor = 0;
 	LO(LED_TX);
 	rfPins(0x32);
-	rfWrite(0x43, k->wide ? 0x3028 : 0x3048);
+	rfWrite(0x43, k->wide && txPower(k) != 3 ? 0x3028 : 0x3048);
 	rfWrite(0x13, 0x03DE);
 	rfWrite(0x4A, 0x5430);
 	rfFreq(k->tx);
@@ -506,7 +506,7 @@ static void txEnd(void)
 	const Chan *k = &cur[act];
 	rfWrite(0x50, 0xBB20);
 	if (set.v[S_ROGER]) {
-		u16 g = k->wide ? 0xA000 : 0xC300;
+		u16 g = k->wide && txPower(k) != 3 ? 0xA000 : 0xC300;
 		toneTx(g, 1540, 0, 80);
 		toneTx(g, 1310, 0, 80);
 		rfWrite(0x70, 0);
@@ -783,7 +783,8 @@ static void sideBody(int s)
 	const char *why = txStop(s);
 	str(b, k->tx > k->rx ? "+" : k->tx < k->rx ? "-" : "");
 	field(&FS, 104, y + 43, 10, b, th[T_ACC], true);
-	field(&FS, 117, y + 43, 38, rx ? "" : why ? "RX only" : txPower(k) == 2 ? "HIGH" : txPower(k) ? "MID" : "LOW", why ? GRAY : txPower(k) == 2 ? th[T_ACC] : dim, true);
+	static const char *const pn[] = { "LOW", "MID", "HIGH", "0.5 W" };
+	field(&FS, 117, y + 43, 38, rx ? "" : why ? "RX only" : pn[txPower(k)], why ? GRAY : txPower(k) == 2 ? th[T_ACC] : dim, true);
 }
 static void drawNote(void)
 {

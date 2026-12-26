@@ -1,13 +1,31 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v1.5 for the Radtel RT-752
+# MIKA v1.6 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
-> **Test version.** Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, spectrum and scan have worked on one real radio. Its power has not been measured yet. Make the full backup first: it brings the old
+> **Test version.** Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, spectrum and scan have worked on one real radio. Its power is in the table below. Make the full backup first: it brings the old
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v1.6
+
+- **GMRS power.** Measured on a real radio, low power on 70 cm is 1.28 W. That is too much for the seven channels at 467.5625 to
+  467.7125 MHz, which allow half a watt (FCC 95.1767). They now have a level of their own below it, shown as 0.5 W, and always
+  transmit narrow. The seven at 462.5625 to 462.7125 MHz, for 5 watts, use mid at most
+
+### Measured power
+
+One radio, full battery, with the factory's own levels:
+
+| | High | Mid | Low |
+|---|---|---|---|
+| 2 m | 11.5 W | 5.35 W | 1.83 W |
+| 1.25 m | 0.24 W | 0.15 W | 0.06 W |
+| 70 cm | 8.5 W | 4.71 W | 1.28 W |
+
+The radio has no power stage of its own for 1.25 m: the 2 m one does it, as with Radtel's firmware.
 
 ## New in v1.5
 
@@ -71,7 +89,7 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
   nothing, and because MIKA doesn't transmit with an empty battery, it refused to transmit at all
 - One click of the knob is one step. It rests every half cycle of its contacts, and is now read by the clock interrupt
 - No flashing during a scan: parts of the screen are put together in memory first. Drawing is twice as fast
-- The VFO transmits on the 30 GMRS channels too. The seven between the repeater inputs are always on low power
+- The VFO transmits on the 30 GMRS channels too. The seven between the repeater inputs are always on 0.5 W and narrow, the seven at 462 MHz on mid at most
 - FM broadcast through the normal receiver is out: it can't take in signals that wide, so there was only noise
 
 ## New in v0.6
@@ -127,7 +145,7 @@ Voice prompts. There is no scrambler: it isn't allowed on the amateur bands.
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D): choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v1.5**. No keys to hold.
+full backup, then choose **Install MIKA v1.6**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.

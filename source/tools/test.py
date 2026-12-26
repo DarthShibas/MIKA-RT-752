@@ -156,6 +156,15 @@ run("PTT while recording", REC + "tone 700 300\nsig 44600000 150 0\nrun 2000\nsi
 run("PTT while playing", REC + CALL % (700, 300, 3000) + PLAY % 1000 + P % 400, lambda r: r["on"] == 1 and off(r))
 run("recording and the spectrum don't meet", REC + "tone 700 300\nsig 44600000 150 0\nrun 2000\nmat 1 1 900 3000\nmat 3 3 90 1500\n", lambda r: r["on"] == 0)
 run("the radio is audible while it records", REC + CALL % (700, 300, 2000), heard)
+# power: what goes to the transmitter's level. Held 4: the next power
+def level(v, narrow=None): return lambda r: r["on"] == 1 and off(r) and [x for x in re.findall(r"BKW 36=(\w+)", r["text"]) if x != "00ff"] == [v] and (narrow is None or (r["text"].split("BKW 30=0200")[0].rsplit("BKW 43=", 1)[1][:4] == "3048") == narrow)
+PW = lambda f, n: B + VFO + keys(f) + "mat 0 0 900 300\n" * n + P % 400
+run("146.520 at high power", PW("146520", 2), level("dcff"))
+run("GMRS 462.550 at high power", PW("462550", 2), level("dcff"))
+run("GMRS 462.5625: never more than mid", PW("462562", 2), level("a0ff"))
+run("GMRS 467.5625: half a watt and narrow", PW("467562", 2), level("3eff", True))
+run("GMRS 467.5500, a repeater's input, at high power", PW("467550", 2), level("dcff", False))
+run("446.000 at mid power", PW("446000", 1), level("a0ff"))
 # the scan's keys, with 40 channels from 150.000 in steps of 25 kHz and a signal on channel 10
 import tempfile
 b = bytearray(open(S, "rb").read()); bcd = lambda f: bytes(int(("%08d" % f)[k:k + 2], 16) for k in (6, 4, 2, 0))
