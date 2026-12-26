@@ -11,7 +11,7 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 ## New in v1.7
 
-- The half-watt level of the GMRS channels at 467.5625 to 467.7125 MHz is higher: it measured 0.11 W and is now set for about 0.4 W
+- The half-watt level of the GMRS channels at 467.5625 to 467.7125 MHz is higher: it measured 0.11 W, and now 0.29 to 0.3 W
 
 ## New in v1.6
 
