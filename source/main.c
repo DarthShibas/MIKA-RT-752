@@ -242,7 +242,7 @@ static void say(const char *s) { note = s; noteAt = ms; redraw = true; }
 static u8 motor;
 static u16 pinsNow;
 static u32 motorAt;
-enum { P_NONE, P_QUICK, P_LIST, P_HEARD, P_WX, P_COPY, P_DTMF, P_NAME, P_FM };
+enum { P_NONE, P_QUICK, P_LIST, P_HEARD, P_WX, P_COPY, P_DTMF, P_NAME, P_FM, P_ZONE };
 static u8 page;
 static void fmStop(void);
 static bool fmPlay;	/* the FM broadcast chip is on the speaker: 0x02 low */
@@ -398,10 +398,11 @@ static u32 battery(void)	/* 10 mV, averaged */
 static u32 volts;
 static int percent(void)
 {
-	static const u16 t[] = { 620, 690, 730, 750, 770, 800, 840 };
-	static const u8 p[] = { 0, 10, 25, 45, 65, 85, 100 };
+	/* two cells: the charger ends at 8.4 V, but resting and running the radio a full pack is at 8.2 */
+	static const u16 t[] = { 620, 690, 730, 750, 770, 790, 805, 820 };
+	static const u8 p[] = { 0, 8, 25, 45, 62, 78, 90, 100 };
 	if (volts <= t[0]) return 0;
-	for (int i = 1; i < 7; i++) if (volts < t[i]) return p[i - 1] + (volts - t[i - 1]) * (p[i] - p[i - 1]) / (t[i] - t[i - 1]);
+	for (int i = 1; i < 8; i++) if (volts < t[i]) return p[i - 1] + (volts - t[i - 1]) * (p[i] - p[i - 1]) / (t[i] - t[i - 1]);
 	return 100;
 }
 
@@ -1120,7 +1121,7 @@ static s32 mGet(int i)
 	}
 }
 static const char *const keyActs[] = { "Nothing", "Monitor", "Scan", "Spectrum", "PTT on side B", "Power", "Switch A/B", "Next theme", "Night Red",
-	"Channel list", "Copy frequency", "Last heard", "Weather", "Listen on input", "DTMF code", "Lock keys", "Channels / VFO", "Key list", "Squelch", "Next zone", "FM broadcast" };
+	"Channel list", "Copy frequency", "Last heard", "Weather", "Listen on input", "DTMF code", "Lock keys", "Channels / VFO", "Key list", "Squelch", "Zones", "FM broadcast" };
 static void mText(char *p, int i, s32 v)
 {
 	static const char *const light[] = { "Always", "5 s", "10 s", "20 s", "30 s", "60 s", "Off" };
@@ -1264,6 +1265,15 @@ static void head(const char *l, const char *r)
 }
 static void pageBg(void) { setBg(14, 114, T_UP); bg.lo = th[T_LOW]; }
 static void foot(const char *s) { pageBg(); box(0, 114, 160, 14); text(&FS, 80 - width(&FS, s) / 2, 115, s, th[T_NAME], th[T_NAME]); }
+static u16 zCount[NZONE + 1];	/* channels in each zone, 0: all of them */
+static void zoneCount(void)
+{
+	Chan k;
+	memset(zCount, 0, sizeof zCount);
+	for (int n = 0; n < NCH; n++) { if (chRead(n, &k, 0)) { zCount[0]++; if (k.zone) zCount[k.zone]++; } feed(); }
+}
+static int zoneStep(int z, int d) { do z = (z + d + NZONE + 1) % (NZONE + 1); while (z && !zCount[z]); return z; }
+static void zoneSet(int z);
 static void row(int i, bool sel, const char *l, const char *r)	/* seven lines of 14 */
 {
 	int y = 16 + i * 14;
@@ -1344,9 +1354,65 @@ static void fmStop(void)
 	fmPlay = false;
 	rfPins(pinsNow);
 }
+/* RDS: the chip decodes it, 11 groups of four words a second. It doesn't tell which of the last two words are damaged,
+ * so a letter is shown when it first comes, and changed only when another one has come twice. */
+static struct { u16 pi, piT, last[4]; u8 pty, ab; char ps[9], psT[8], rt[65], rtT[64]; } rds;
+static void rdsClear(void) { memset(&rds, 0, sizeof rds); rds.ab = 255; rds.pty = 255; }
+static void rdsPut(char *now, char *was, int i, u8 c)
+{
+	if (c == 13) {	/* the text ends here */
+		if (was[i] == 13 && now[i]) { now[i] = 0; redraw = true; }
+		was[i] = 13;
+		return;
+	}
+	if (c < 32 || c > 126) c = ' ';
+	if ((was[i] == c || !now[i]) && now[i] != c) { now[i] = c; redraw = true; }
+	was[i] = c;
+}
+static void rdsTask(void)
+{
+	static u32 at;
+	if (ms - at < 20) return;
+	at = ms;
+	if (!(fmRead(10) & 0x8000)) return;
+	if ((fmRead(11) & 15) > 5) return;	/* first two words: more than a few repaired bits */
+	u16 w[4];
+	for (int i = 0; i < 4; i++) w[i] = fmRead(12 + i);
+	if (!memcmp(w, rds.last, 8)) return;	/* still the same group */
+	memcpy(rds.last, w, 8);
+	if (w[0] == rds.piT && w[0] != rds.pi) { rds.pi = w[0]; redraw = true; }
+	bool sure = w[0] == rds.pi;
+	rds.piT = w[0];
+	if (!sure) return;
+	u8 pty = w[1] >> 5 & 31;
+	if (pty != rds.pty) { rds.pty = pty; redraw = true; }
+	int g = w[1] >> 11;	/* group and version */
+	if (g < 2) for (int i = 0; i < 2; i++) rdsPut(rds.ps, rds.psT, (w[1] & 3) * 2 + i, w[3] >> (8 - 8 * i));
+	else if (g == 4 || g == 5) {
+		u8 ab = w[1] >> 4 & 1;
+		if (ab != rds.ab) { rds.ab = ab; memset(rds.rt, 0, 65); memset(rds.rtT, 0, 64); redraw = true; }	/* a new text */
+		if (g == 4) for (int i = 0; i < 4; i++) rdsPut(rds.rt, rds.rtT, (w[1] & 15) * 4 + i, w[2 + i / 2] >> (i & 1 ? 0 : 8));
+		else for (int i = 0; i < 2; i++) rdsPut(rds.rt, rds.rtT, (w[1] & 15) * 2 + i, w[3] >> (8 - 8 * i));
+	}
+}
+static void rdsCall(char *p)	/* US call letters from the station's number */
+{
+	u32 n = rds.pi;
+	*p = 0;
+	if (n >> 8 == 0xAF) n = (n & 0xFF) << 8;
+	else if (n >> 12 == 0xA) n = (n & 0xF00) << 4 | (n & 0xFF);
+	if (n < 0x1000 || n > 39247) return;
+	*p++ = n < 21672 ? 'K' : 'W';
+	n -= n < 21672 ? 4096 : 21672;
+	*p++ = 'A' + n / 676;
+	*p++ = 'A' + n / 26 % 26;
+	*p++ = 'A' + n % 26;
+	*p = 0;
+}
 static void fmTune(int f)
 {
 	set.fm = f;
+	rdsClear();
 	fmWrite(3, (f - 870) << 6 | 0x10);
 	fmBars = 0;
 	redraw = true;
@@ -1358,7 +1424,7 @@ static bool fmStart(void)
 	wait(50);
 	bool ok = fmWrite(2, 2);	/* reset */
 	wait(10);
-	fmWrite(2, 0xC061);
+	fmWrite(2, 0xC069);	/* the factory's value, and RDS */
 	fmWrite(4, 0x0400);
 	fmWrite(5, 0x86AD);
 	fmWrite(6, 0x8000);
@@ -1370,6 +1436,7 @@ static bool fmStart(void)
 static void fmTask(void)	/* signal strength, twice a second */
 {
 	static u32 at;
+	if (fmPlay) rdsTask();
 	if (!fmPlay || ms - at < 500) return;
 	at = ms;
 	int v = fmRead(11) >> 9, n = v < 15 ? 0 : (v - 10) / 5;
@@ -1383,9 +1450,9 @@ static void fmSeek(int d)	/* the chip looks for the next station */
 	redraw = true;
 	u16 v = 0;
 	u32 t = ms;
-	fmWrite(2, 0xC161 | (d > 0 ? 0x200 : 0));
+	fmWrite(2, 0xC169 | (d > 0 ? 0x200 : 0));
 	do { wait(40); v = fmRead(10); } while (!(v & 0x4000) && ms - t < 6000 && (keyNow == KNONE || ms - t < 400));
-	fmWrite(2, 0xC061);
+	fmWrite(2, 0xC069);
 	int f = 870 + (v & 0x3FF);
 	if (f < 875 || f > 1080) f = set.fm;
 	fmTune(f);
@@ -1562,6 +1629,22 @@ static void drawPage(void)
 		}
 		foot("MENU go   MODE back");
 		break;
+	case P_ZONE: {	/* all channels first, then the zones that have some */
+		u8 z[NZONE + 1], n = 0, at = 0;
+		for (int i = 0; i <= NZONE; i++) if (!i || zCount[i]) { if (i == li) at = n; z[n++] = i; }
+		head("ZONES", "");
+		pageBg(); box(0, 14, 160, 2);
+		int top = at < 4 || n < 8 ? 0 : at > n - 4 ? n - 7 : at - 3;
+		for (int i = 0; i < 7; i++) {
+			if (top + i >= n) { pageBg(); box(0, 16 + i * 14, 160, 14); if (n == 1 && i == 2) text(&FS, 7, 44, "Make zones in the CPS", th[T_NAME], th[T_NAME]); continue; }
+			int q = z[top + i];
+			zoneName(b, q);
+			p = num(c, zCount[q], 1);
+			if (q == set.v[S_ZONE]) str(p, " *");
+			row(i, q == li, b, c);
+		}
+		foot("MENU choose   MODE back");
+		break; }
 	case P_WX: {
 		head("WEATHER", wxOnly ? "ALERT ONLY" : "");
 		setBg(14, 114, wxAlert ? T_SEL : T_UP);
@@ -1586,14 +1669,43 @@ static void drawPage(void)
 		box(0, 14, 160, 114);
 		if (typedN) { for (i = 0; i < typedN; i++) b[i] = typed[i]; b[i] = '_'; b[i + 1] = 0; }
 		else { p = num(b, set.fm / 10, 1); *p++ = '.'; num(p, set.fm % 10, 1); }
-		text(&FB, 24, 27, b, GREEN, GREEN);
-		text(&FS, 118, 33, "MHz", th[T_INK], th[T_INK]);
-		fill(14, 59, 132, 2, th[T_NAME]);
-		fill(14 + (set.fm - 875) * 129 / 205, 55, 3, 10, th[T_ACC]);
-		if (!fmPlay) text(&FS, 14, 70, audio ? "A call is coming in" : "...", th[T_ACC], th[T_ACC]);
-		else for (i = 0; i < 9; i++) fill(14 + i * 9, 80 - i, 6, 3 + i, i < fmBars ? GREEN : th[T_NAME]);
-		text(&FS, 14, 87, "* # seek   0-9 MHz", th[T_NAME], th[T_NAME]);
-		text(&FS, 14, 100, "Yellow keys: presets", th[T_NAME], th[T_NAME]);
+		text(&FB, 14, 19, b, GREEN, GREEN);
+		text(&FS, 104, 25, "MHz", th[T_INK], th[T_INK]);
+		if (fmPlay) for (i = 0; i < 9; i++) fill(130 + i * 3, 35 - i, 2, 2 + i, i < fmBars ? GREEN : th[T_NAME]);
+		fill(14, 45, 132, 2, th[T_NAME]);
+		fill(14 + (set.fm - 875) * 129 / 205, 42, 3, 8, th[T_ACC]);
+		bool any = false;
+		for (i = 0; i < 8; i++) { b[i] = rds.ps[i] ? rds.ps[i] : ' '; if (b[i] != ' ') any = true; }
+		b[8] = 0;
+		rdsCall(c);
+		if (!fmPlay) text(&FS, 14, 56, audio ? "A call is coming in" : "...", th[T_ACC], th[T_ACC]);
+		else if (any || c[0]) {
+			text(&FM, 14, 53, any ? b : c, th[T_INK], th[T_INK]);
+			if (any) text(&FS, 146 - width(&FS, c), 57, c, th[T_ACC], th[T_ACC]);
+		}
+		if (rds.rt[0] && fmPlay) {	/* the text, broken between words */
+			const char *t = rds.rt;
+			for (int y = 71; y < 107 && *t; y += 12) {
+				int n = 0, cut = 0;
+				while (*t == ' ') t++;
+				while (t[n] && n < 39) {
+					b[n] = t[n];
+					b[n + 1] = 0;
+					if (width(&FS, b) > 134) break;
+					n++;
+					if (!t[n] || t[n] == ' ') cut = n;
+				}
+				if (!cut) cut = n;
+				b[cut] = 0;
+				text(&FS, 14, y, b, th[T_NAME], th[T_NAME]);
+				t += cut;
+			}
+		} else {
+			static const char *const pt[32] = { "", "News", "Information", "Sports", "Talk", "Rock", "Classic Rock", "Adult Hits", "Soft Rock", "Top 40", "Country", "Oldies", "Soft", "Nostalgia", "Jazz", "Classical", "Rhythm and Blues", "Soft R&B", "Foreign Language", "Religious Music", "Religious Talk", "Personality", "Public", "College", "Spanish Talk", "Spanish Music", "Hip Hop", "", "", "Weather", "Emergency Test", "EMERGENCY" };
+			if (rds.pty < 32 && fmPlay) text(&FS, 14, 71, pt[rds.pty], th[T_ACC], th[T_ACC]);
+			text(&FS, 14, 86, "* # seek   0-9 MHz", th[T_NAME], th[T_NAME]);
+			text(&FS, 14, 99, "Yellow keys: presets", th[T_NAME], th[T_NAME]);
+		}
 		text(&FS, 14, 114, "MENU save   MODE back", th[T_INK], th[T_INK]);
 		if (note) drawNote();
 		break; }
@@ -1668,6 +1780,7 @@ static void openPage(int p)
 	typedN = 0;
 	li = 0;
 	page = p;
+	if (p == P_ZONE) { zoneCount(); li = set.v[S_ZONE]; if (li && !zCount[li]) li = 0; }
 	if (p == P_LIST) {
 		Chan k;
 		li = set.ch[s];
@@ -1773,6 +1886,10 @@ static void pageKey(int k)
 			loadSide(s); touchSet(); applySide();
 		}
 		break;
+	case P_ZONE:
+		if (d) li = zoneStep(li, -d);
+		else if (k == KMENU || k <= K9) { int z = k == KMENU ? li : k; if (z && !zCount[z]) { say("Zone is empty"); break; } leavePage(true); zoneSet(z); }
+		break;
 	case P_WX:
 		if (d) wxTune((set.wx + 7 + d) % 7);
 		else if (k >= K1 && k <= K7) wxTune(k - 1);
@@ -1876,15 +1993,9 @@ static void zoneGo(void)	/* both sides follow; a channel outside the zone change
 	touchSet();
 	applySide();
 }
-static void zoneNext(void)	/* the next one that has channels */
+static void zoneSet(int z)
 {
-	Chan k;
-	u32 have = 1;
 	static char zn[13];
-	for (int n = 0; n < NCH; n++) { if (chRead(n, &k, 0)) have |= 1u << k.zone; feed(); }
-	if (have < 2) { say("No zones yet"); return; }
-	int z = set.v[S_ZONE];
-	do z = (z + 1) % (NZONE + 1); while (!(have >> z & 1));
 	set.v[S_ZONE] = z;
 	scanning = reverse = false;
 	set.mr[set.side] = 1;
@@ -1926,7 +2037,7 @@ static void actKey(int a)
 	case 16: scanStop(); monitor = reverse = false; vfoKey(); return;
 	case 17: openPage(P_QUICK); return;
 	case 18: { static char t[] = "Squelch 0"; set.v[S_SQL] = (set.v[S_SQL] + 1) % 10; t[8] = '0' + set.v[S_SQL]; touchSet(); applySide(); say(t); break; }
-	case 19: zoneNext(); break;
+	case 19: openPage(P_ZONE); break;
 	case 20: openPage(P_FM); break;
 	}
 	redraw = true;

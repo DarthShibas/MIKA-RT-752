@@ -83,10 +83,11 @@ run("automatic shift stays in the amateur bands", B + VFO + keys("146940") + P %
 FM = "fmst 903\nfmst 983\n" + B + "mat 0 3 1000 1500\n"
 fm = lambda r: re.findall(r"^FM (\w\w=\w+)", r["text"], re.M)
 def last(r, n): return re.findall(r"^%s=(\w+)" % n, r["text"], re.M)[-1]
-SET = ["02=0002", "02=c061", "04=0400", "05=86ad", "06=8000", "07=5f1a"]  # what the factory's firmware sends
+SET = ["02=0002", "02=c069", "04=0400", "05=86ad", "06=8000", "07=5f1a"]  # what the factory's firmware sends
 run("FM broadcast is set up like the factory does it", FM + keys("983") + "run 800\n", lambda r: fm(r)[:6] == SET and fm(r)[-1] == "03=1c50" and last(r, "PC15") == "1" and last(r, "BKW 33")[-1] == "0")
 run("FM seek finds the next station", FM + keys("950") + "mat 4 3 90 2500\n", lambda r: fm(r)[-1] == "03=1c50" and r["on"] == 0)
-run("a call stops FM, and it comes back", "fmst 983\n" + B + "mat 2 2 90 300\nmat 0 3 1000 1500\nsig 44600000 150 0\nrun 1500\nsig 0 0 0\nrun 2500\n", lambda r: fm(r).count("02=c061") == 2 and fm(r).count("02=0000") == 1 and heard(r) and last(r, "PC15") == "1")
+run("a call stops FM, and it comes back", "fmst 983\n" + B + "mat 2 2 90 300\nmat 0 3 1000 1500\nsig 44600000 150 0\nrun 1500\nsig 0 0 0\nrun 2500\n", lambda r: fm(r).count("02=c069") == 2 and fm(r).count("02=0000") == 1 and heard(r) and last(r, "PC15") == "1")
+run("FM with RDS goes on seeking and tuning", "rds 93ed ROCK_98 Example\n" + FM + "run 6000\nmat 4 3 90 2500\n" + keys("983") + "run 3000\n", lambda r: fm(r)[-1] == "03=1c50" and r["on"] == 0)
 run("FM off before transmitting", FM + P % 500, lambda r: r["on"] <= 1 and off(r) and fm(r)[-1] == "02=0000" and last(r, "PC15") == "0")
 run("FM on a radio without the chip", "fmchip 0\n" + FM + "run 1500\n", lambda r: last(r, "PC15") == "0" and not fm(r))
 run("FM leaves nothing behind", FM + "mat 3 3 90 800\nmat 5 2 400 700\n", lambda r: r["on"] == 1 and off(r) and fm(r)[-1] == "02=0000")

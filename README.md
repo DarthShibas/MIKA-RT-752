@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v0.8 for the Radtel RT-752
+# MIKA v0.9 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,11 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v0.9
+- **RDS** in the FM page: the station's name, its US call letters, the kind of program, and the text with the song or show
+- The right yellow key, held, opens a list of zones with **All channels** at the top. No channel has to be in a zone
+- The battery shows 100 % from 8.2 V. The charger ends at 8.4 V, but a full pack settles near 8.2 V once the radio runs on it
 
 ## New in v0.8
 - **Real FM broadcast**, 87.5 to 108 MHz. The radio has a separate FM chip (RDA5807). The factory's firmware can use it too, but
@@ -40,7 +45,7 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 ## New in v0.4
 You choose what the buttons do: press and hold of the side keys, * and A/B, and hold of MODE and 0 to 9. UP and DOWN can be
-swapped and the knob reversed. On the radio in the menu from 34 on, or on the Buttons page of KITSUNE CPS 2.13, which also has
+swapped and the knob reversed. On the radio in the menu from 34 on, or on the Buttons page of KITSUNE CPS 2.14, which also has
 all the other settings now. Settings and channels from v0.3 stay.
 
 ## Repaired in v0.3
@@ -75,7 +80,7 @@ Voice prompts, recording, VOX. There is no scrambler: it isn't allowed on the am
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) 2.1 or newer: choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v0.8**. No keys to hold.
+full backup, then choose **Install MIKA v0.9**. No keys to hold.
 
 If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.
@@ -90,7 +95,7 @@ These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 3
 | Top left (one bar) | Menu | List of what the keys do when held |
 | Top right (two bars) | Back; channels or VFO | DTMF code |
 | Yellow left | Channel list | FM broadcast |
-| Yellow right | Switch between A and B | Next zone |
+| Yellow right | Switch between A and B | Zones |
 | Round pad, knob | Channel or frequency | Keeps going |
 | * | Scan | Lock the keys |
 | # | Channels or VFO | Listen on the repeater's input |
