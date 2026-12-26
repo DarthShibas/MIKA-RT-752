@@ -244,7 +244,7 @@ static void setLoad(void)
 static u8 act;			/* side the radio is on now */
 static bool txOn, rxOpen, audio, monitor, scanning, amNow, reverse, asleep, wxPeek;
 static u16 gpioRf, rssi, micLevel;
-static u8 pwrCal[4];	/* low, mid, high, half a watt */
+static u8 pwrCal[4];	/* the factory's low, mid, high, half a watt */
 static u32 txStart, busyAt, scanAt, dualAt, lostAt, keyAt;
 static const char *note;
 static u32 noteAt;
@@ -268,7 +268,16 @@ static bool gmrs(u32 f)	/* its 30 channels, not just anything between them */
 }
 /* FCC 95.1767: the channels between the main ones are for 5 watts at 462 MHz and for half a watt, narrow, at 467 MHz */
 static bool between(u32 f) { return gmrs(f) && (f - 46255000) % 2500; }
-static u8 txPower(const Chan *k) { return !between(k->tx) ? k->pwr : k->tx > 46700000 ? 3 : k->pwr ? 1 : 0; }	/* 0 low, 1 mid, 2 high, 3 half a watt */
+static u8 txPower(const Chan *k) { return !between(k->tx) ? k->pwr : k->tx > 46700000 ? 3 : k->pwr ? 1 : 0; }	/* 0 low, 1 medium, 2 high, 3 half a watt */
+/* The same on every MIKA and KITSUNE radio: low 1 W, medium about half of high but 2.5 to 4.5 W, high all the radio has.
+ * The factory's low and mid measured 1.83 and 5.35 W on 2 m (drive 100 and 160), 1.28 and 4.71 W on 70 cm: so much of them,
+ * in 200ths. On 1.25 m the radio hasn't got a watt, and they stay as they are */
+static u8 txDrive(const Chan *k)
+{
+	static const u8 part[2][2] = { { 170, 185 }, { 192, 193 } };
+	u8 p = txPower(k), v = pwrCal[p];
+	return p > 1 || (k->tx > 17400000 && k->tx < 30000000) ? v : v * part[k->tx > 30000000][p] / 200;
+}
 static bool ham(u32 f) { return (f >= 14400000 && f <= 14800000) || (f >= 22200000 && f <= 22500000) || (f >= 42000000 && f <= 45000000); }
 
 /* Why this can't transmit, or 0. The VFO stays inside the US amateur bands and GMRS; a programmed channel may use the
@@ -467,7 +476,7 @@ static bool txBegin(int s)
 	rfTone(k->txt);
 	rfWrite(0x50, 0xBB20);	/* microphone off until the power is up */
 	if (vhf) HI(VHF_PA); else { LO(VHF_PA); rfPins(0x36); }
-	rfWrite(0x36, pwrCal[txPower(k)] << 8 | 0xFF);
+	rfWrite(0x36, txDrive(k) << 8 | 0xFF);
 	wait(5);
 	rfWrite(0x50, 0x3B20);
 	redraw = true;
@@ -783,7 +792,7 @@ static void sideBody(int s)
 	const char *why = txStop(s);
 	str(b, k->tx > k->rx ? "+" : k->tx < k->rx ? "-" : "");
 	field(&FS, 104, y + 43, 10, b, th[T_ACC], true);
-	static const char *const pn[] = { "LOW", "MID", "HIGH", "0.5 W" };
+	static const char *const pn[] = { "LOW", "MED", "HIGH", "LOW" };
 	field(&FS, 117, y + 43, 38, rx ? "" : why ? "RX only" : pn[txPower(k)], why ? GRAY : txPower(k) == 2 ? th[T_ACC] : dim, true);
 }
 static void drawNote(void)
@@ -1446,7 +1455,7 @@ static void mText(char *p, int i, s32 v)
 	switch (i) {
 	case M_SQL: p = num(p, v, 1); if (!v) str(p, " (open)"); return;
 	case M_STEP: { u32 x = steps[v]; p = num(p, x / 100, 1); *p++ = '.'; p = num(p, x % 100, 2); str(p, " kHz"); return; }
-	case M_PWR: s = v == 2 ? "High" : v ? "Mid" : "Low"; break;
+	case M_PWR: s = v == 2 ? "High" : v ? "Medium" : "Low"; break;
 	case M_BW: s = v ? "Wide" : "Narrow"; break;
 	case M_MODE: s = v == 2 ? "AM" : v ? "FM" : "Automatic"; break;
 	case M_RXT: case M_TXT: toneStr(p, toneAt(v)); return;

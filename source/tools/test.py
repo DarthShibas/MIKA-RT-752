@@ -161,10 +161,14 @@ def level(v, narrow=None): return lambda r: r["on"] == 1 and off(r) and [x for x
 PW = lambda f, n: B + VFO + keys(f) + "mat 0 0 900 300\n" * n + P % 400
 run("146.520 at high power", PW("146520", 2), level("dcff"))
 run("GMRS 462.550 at high power", PW("462550", 2), level("dcff"))
-run("GMRS 462.5625: never more than mid", PW("462562", 2), level("a0ff"))
+run("GMRS 462.5625: never more than medium", PW("462562", 2), level("9aff"))
 run("GMRS 467.5625: half a watt and narrow", PW("467562", 2), level("4eff", True))
 run("GMRS 467.5500, a repeater's input, at high power", PW("467550", 2), level("dcff", False))
-run("446.000 at mid power", PW("446000", 1), level("a0ff"))
+run("446.000 at medium power", PW("446000", 1), level("9aff"))
+run("446.000 at low power", PW("446000", 0), level("60ff"))
+run("146.520 at medium power", PW("146520", 1), level("94ff"))
+run("146.520 at low power", PW("146520", 0), level("55ff"))
+run("223.500, where it hasn't got a watt: as the factory set it", PW("223500", 1), level("a0ff"))
 # the scan's keys, with 40 channels from 150.000 in steps of 25 kHz and a signal on channel 10
 import tempfile
 b = bytearray(open(S, "rb").read()); bcd = lambda f: bytes(int(("%08d" % f)[k:k + 2], 16) for k in (6, 4, 2, 0))
