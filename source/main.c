@@ -5,7 +5,7 @@
 
 /* ================= settings and channels ================= */
 enum { S_SQL, S_STEP, S_DUAL, S_THEME, S_LIGHT, S_BEEP, S_TOT, S_BUSY, S_SK1, S_SK2, S_SHOW, S_TAIL, S_MIC, S_ROGER, S_SAVER, S_BRIGHT, S_DIM, S_LAMP, S_WX, S_MENU, S_UD, S_KNOB, S_ZONE, S_RESUME, S_VIB, S_ARS, S_N,
-	S_VOX = S_N, S_HANG, S_REC, S_SDARK, S_ALL };	/* these are kept behind the buttons, where v0.5 to v1.3 have zeros */
+	S_VOX = S_N, S_HANG, S_REC, S_SDARK, S_ALL };	/* these are kept behind the buttons, where v0.5 to v1.3 have zeros. S_SDARK, the last byte there: bit 0 no lamp while scanning, bit 1 no startup beep */
 enum { H_0, H_S1 = 10, H_S2, H_HASH, H_R, H_MODE, H_L, H_HELD, H_PSTAR = H_HELD, H_PR, H_PHASH, H_PL, H_N };	/* buttons: held down, then four that are pressed. L and R: the yellow keys */
 #define NACT 24
 #define NZONE 10
@@ -19,7 +19,7 @@ typedef struct {
 	u16 seq;
 	u8 v[26];
 	u16 ch[2];	/* channel number, 0-511: both sides use the same list */
-	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list, 5 since v1.9: the settings all radios share, 6 since v2.0: the lamp while scanning */
+	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list, 5 since v1.9: the settings all radios share, 6 since v2.0: the lamp while scanning, 7 since v2.2: the startup beep */
 	Chan vfo[2];
 	char dtmf[18];
 	u8 k[24];	/* what the buttons do; v0.3 has its checksum here, v0.4 behind 18 of them */
@@ -45,7 +45,7 @@ static u32 setDirty;
 static struct { u8 sec[4096]; } big __attribute__((aligned(4)));	/* one flash sector */
 
 static const u32 steps[] = { 250, 500, 625, 833, 1000, 1250, 2500, 5000, 10000, 100000 };	/* 10 Hz */
-static const u8 limits[S_ALL] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1, NZONE, 2, 1, 1, 5, 4, 1, 1 };
+static const u8 limits[S_ALL] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1, NZONE, 2, 1, 1, 5, 4, 1, 3 };
 /* The buttons as they come, the same on all MIKA and KITSUNE radios: 0 FM, 1 scan, 2 A/B, 3 channels or VFO, 4 copy, 5 weather, 6 power,
  * 7 VOX, 8 reverse, 9 last heard; upper side key power, held spectrum; lower side key weather, held monitor */
 static const u8 keyDef[H_N] = { 20, 2, 6, 16, 10, 12, 5, 22, 13, 11, 3, 1, 13, 19, 14, 20, 2, 6, 16, 9 };
@@ -416,9 +416,9 @@ static void loadSide(int s)
 	if (!set.mr[s]) cur[s] = set.vfo[s];
 }
 static u32 ampAt;
-static void beep(u32 hz, u32 t)
+static void tone(u32 hz, u32 t)
 {
-	if (!set.v[S_BEEP] || txOn || aMode == 2) return;
+	if (txOn || aMode == 2) return;
 	if (!audio && !fmPlay && ms - ampAt > 80) { HI(AMP); wait(35); }	/* the amplifier needs a moment to wake up */
 	HI(AMP);
 	ampAt = ms + t;
@@ -427,6 +427,7 @@ static void beep(u32 hz, u32 t)
 	toneOut(0);
 	if (!audio && !fmPlay) LO(AMP);
 }
+static void beep(u32 hz, u32 t) { if (set.v[S_BEEP]) tone(hz, t); }
 
 static u32 battery(void)	/* 10 mV, averaged */
 {
@@ -1377,15 +1378,15 @@ static void playTask(void)
 
 /* ================= menu ================= */
 enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_ARS, M_SAVE, M_NAME, M_DEL, M_SCAN, M_CZONE, M_ZONE, M_RESUME, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
-	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_SLAMP, M_BEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_VOX, M_HANG, M_REC, M_RECS, M_KEY, M_UPD = M_KEY + H_N, M_ABOUT, M_N };
+	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_SLAMP, M_BEEP, M_SBEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_VOX, M_HANG, M_REC, M_RECS, M_KEY, M_UPD = M_KEY + H_N, M_ABOUT, M_N };
 static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Auto shift (VFO)", "Save to channel", "Channel name",
 	"Delete channel", "In scan", "Channel's zone", "Zone", "Scan resumes", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
-	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Scan lamp", "Key beep", "Vibrate", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob", "VOX", "VOX ends after", "Record calls", "Recordings",
+	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Scan lamp", "Key beep", "Start: tone", "Vibrate", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob", "VOX", "VOX ends after", "Record calls", "Recordings",
 	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold #", "Hold yellow right", "Hold EXIT", "Hold yellow left",
 	"Press *", "Press yellow right", "Press #", "Press yellow left", "Update mode", "About" };
 static const u8 mSet[M_N] = { [M_SQL] = S_SQL + 1, [M_STEP] = S_STEP + 1, [M_ARS] = S_ARS + 1, [M_ZONE] = S_ZONE + 1, [M_RESUME] = S_RESUME + 1, [M_DUAL] = S_DUAL + 1,
 	[M_WX] = S_WX + 1, [M_BUSY] = S_BUSY + 1, [M_TAIL] = S_TAIL + 1, [M_TOT] = S_TOT + 1, [M_MIC] = S_MIC + 1, [M_ROGER] = S_ROGER + 1, [M_THEME] = S_THEME + 1,
-	[M_BRIGHT] = S_BRIGHT + 1, [M_LIGHT] = S_LIGHT + 1, [M_DIM] = S_DIM + 1, [M_LAMP] = S_LAMP + 1, [M_SLAMP] = S_SDARK + 1, [M_BEEP] = S_BEEP + 1, [M_VIB] = S_VIB + 1, [M_MENU] = S_MENU + 1,
+	[M_BRIGHT] = S_BRIGHT + 1, [M_LIGHT] = S_LIGHT + 1, [M_DIM] = S_DIM + 1, [M_LAMP] = S_LAMP + 1, [M_SLAMP] = S_SDARK + 1, [M_BEEP] = S_BEEP + 1, [M_SBEEP] = S_SDARK + 1, [M_VIB] = S_VIB + 1, [M_MENU] = S_MENU + 1,
 	[M_SAVER] = S_SAVER + 1, [M_SHOW] = S_SHOW + 1, [M_SK1] = S_SK1 + 1, [M_SK2] = S_SK2 + 1, [M_UD] = S_UD + 1, [M_KNOB] = S_KNOB + 1, [M_VOX] = S_VOX + 1, [M_HANG] = S_HANG + 1, [M_REC] = S_REC + 1 };
 #define ISKEY(i) ((i) >= M_KEY && (i) < M_UPD)
 static bool menuOn, editing;
@@ -1422,6 +1423,7 @@ static s32 mMax(int i)
 	case M_SAVE: return NCH - 1;
 	case M_DEL: case M_UPD: return 1;
 	case M_ABOUT: case M_NAME: case M_RECS: return 0;
+	case M_SLAMP: case M_SBEEP: return 1;
 	default: return ISKEY(i) ? NACT - 1 : limits[mSet[i] - 1];
 	}
 }
@@ -1435,7 +1437,8 @@ static s32 mGet(int i)
 	case M_RXT: return toneIdx(k->rxt);
 	case M_TXT: return toneIdx(k->txt);
 	case M_SCAN: return k->scan;
-	case M_SLAMP: return !SV(S_SDARK);
+	case M_SLAMP: return !(SV(S_SDARK) & 1);
+	case M_SBEEP: return !(SV(S_SDARK) & 2);
 	case M_CZONE: return k->zone;
 	case M_SHIFT: for (int j = 1; j < 3; j++) { if (k->tx == k->rx + shifts[j]) return j * 2 - 1; if (k->tx + shifts[j] == k->rx) return j * 2; } return 0;
 	case M_SAVE: { s32 n = set.mr[set.side] ? -1 : chFree(); return n < 0 ? set.ch[set.side] : n; }	/* a VFO goes to the first free one */
@@ -1519,7 +1522,8 @@ static void mPut(int i, s32 v)
 	case M_DEL: if (v && set.mr[s]) { chErase(set.ch[s]); set.mr[s] = 0; loadSide(0); loadSide(1); touchSet(); applySide(); say("Deleted"); } return;
 	case M_UPD: if (v) link(true); return;
 	case M_ABOUT: return;
-	case M_SLAMP: SV(S_SDARK) = !v; touchSet(); return;
+	case M_SLAMP: SV(S_SDARK) = (SV(S_SDARK) & 2) | !v; touchSet(); return;
+	case M_SBEEP: SV(S_SDARK) = (SV(S_SDARK) & 1) | (v ? 0 : 2); touchSet(); return;
 	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } SV(mSet[i] - 1) = v; touchSet(); theme(); if (i == M_REC && !v) recStop(); if (i == M_VOX) applySide(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_ZONE) zoneGo(); if (i == M_MIC) rfMic(); if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
 	}
 	reverse = false;
@@ -1709,6 +1713,11 @@ static void fmLoad(void)
 static void unify(void)
 {
 	if (set.rev == 5) { set.rev = 6; setDirty = 1; }	/* the lamp while scanning: tells the CPS that it is there */
+	if (set.rev == 6) {	/* the startup beep has its own setting; up to v2.1 it went with the key beep, so who had that off stays without */
+		set.rev = 7;
+		if (!set.v[S_BEEP]) SV(S_SDARK) |= 2;
+		setDirty = 1;
+	}
 	if (set.rev > 4) return;
 	u8 keep[] = { S_THEME, S_UD, S_KNOB, S_ZONE, S_SQL }, was[5];
 	for (int i = 0; i < 5; i++) was[i] = set.v[keep[i]];
@@ -1716,7 +1725,7 @@ static void unify(void)
 	for (int i = 0; i < 5; i++) set.v[keep[i]] = was[i];
 	memcpy(set.k, keyDef, H_N);
 	SV(S_VOX) = 0;
-	set.rev = 6;
+	set.rev = 7;
 	setDirty = 1;
 }
 static int fmFind(void) { for (int i = 0; i < NFM; i++) if (fst[i].f == set.fm) return i; return -1; }
@@ -2441,7 +2450,7 @@ static void scanHere(void)	/* the scan ends on the channel it is on */
 static void scanLamp(void)
 {
 	static bool was;
-	bool now = scanning && !rxOpen && !audio && !txOn && !SV(S_SDARK);
+	bool now = scanning && !rxOpen && !audio && !txOn && !(SV(S_SDARK) & 1);
 	if (now && (ms >> 7 & 1)) LO(LED_RX);
 	else if (now || (was && !audio)) HI(LED_RX);
 	was = now;
@@ -2980,8 +2989,7 @@ int main(void)
 	}
 	loadSide(0);
 	loadSide(1);
-	beep(880, 60);
-	beep(1175, 60);
+	if (!(SV(S_SDARK) & 2)) { tone(880, 60); tone(1175, 60); }
 	wait(1100);
 	rfRx(set.side);
 	redraw = true;

@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.1 for the Radtel RT-752
+# MIKA v2.2 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -47,9 +47,11 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels, vibration
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.1
+## New in v2.2
 
-- **The start picture is the Shiba Inu** of the new icon, in place of the fox, in all twelve themes
+- **The startup beep has its own switch**, "Start: tone" (menu 31, and in KITSUNE CPS). Before, it went with the key beep. If you had the key beep off, the
+  radio stays silent when it starts
+- The menu lines behind it moved down by one: vibrate is 32 now, VOX 40, the recorder 42 and 43
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -59,7 +61,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says UPDATE MODE. A radio that still has Radtel's firmware is
    just switched on.
-4. Choose **Install MIKA v2.1**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.2**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -68,7 +70,7 @@ overwritten, so an update can always be repeated.
 
 ## Buttons and settings
 
-These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 35 on change most of them.
+These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 36 on change most of them.
 
 | Key | Press | Hold |
 |---|---|---|

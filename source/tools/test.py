@@ -84,7 +84,7 @@ def buzz(r):  # on for about 0.3 s, once, and never together with the transmitte
         if on and tx: return False
     return not on and L and all(150 < x < 450 for x in L) and L
 ME = "mat 3 0 90 200\n"
-VIB = ME + keys("31") + ME + "mat 2 2 90 200\n" + ME + "mat 3 3 90 6000\n"
+VIB = ME + keys("32") + ME + "mat 2 2 90 200\n" + ME + "mat 3 3 90 6000\n"
 run("vibrates once when a signal comes", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 3000\nsig 0 0 0\nrun 1000\nsig 44600000 150 0\nrun 1500\n", lambda r: buzz(r) and len(buzz(r)) == 1, True)
 run("transmitting stops the vibration", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 60\n" + P % 600, lambda r: r["on"] == 1 and off(r) and (buzz(r) is not False or not re.search("BKW 33=\\w*[89a-f] ", r["text"])), True)
 run("automatic shift stays in the amateur bands", B + VFO + keys("146940") + P % 400, lambda r: r["on"] == 1 and off(r) and re.search(r"BKW 38=4c10", r["text"]) is not None)
@@ -123,14 +123,14 @@ run("PTT while choosing keeps it too", MENU24 + P % 300 + "run 900\nspeek 3f0000
 # VOX and the recorder. Menu 39 VOX, 40 how long, 41 record calls, 42 recordings
 import math
 def menu(n, up): return "mat 3 0 90 200\n" + keys(n) + "mat 3 0 90 200\n" + "mat 2 2 90 150\n" * up + "mat 3 0 90 200\nmat 3 3 90 300\n"
-VOX = B + menu("39", 3) + "run 1200\n"
+VOX = B + menu("40", 3) + "run 1200\n"
 run("VOX transmits while somebody speaks", VOX + "voice 1\nrun 1500\nvoice 0\nrun 3000\n", lambda r: r["on"] == 1 and off(r) and 2200 < r["dur"][0] < 3000)
 run("VOX: a pause between words", VOX + "voice 1\nrun 700\nvoice 0\nrun 600\nvoice 1\nrun 700\nvoice 0\nrun 3000\n", lambda r: r["on"] == 1 and off(r))
 run("VOX: nothing without a voice", VOX + "run 8000\n", lambda r: r["on"] == 0)
 run("VOX off: a voice does nothing", B + "voice 1\nrun 5000\n", lambda r: r["on"] == 0)
 run("VOX: not while receiving", VOX + "sig 14694000 150 1024\nrun 300\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
 run("VOX: not in the menu", VOX + "mat 3 0 90 300\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
-run("VOX: not on a channel that only receives", B + menu("39", 3) + "mat 2 3 90 300\nrun 1500\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
+run("VOX: not on a channel that only receives", B + menu("40", 3) + "mat 2 3 90 300\nrun 1500\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
 run("VOX: noise that never ends is cut off", VOX + "voice 1\nrun 190000\n", lambda r: r["on"] == 1 and off(r) and 178000 < r["dur"][0] < 183000)
 run("VOX: PTT takes over", VOX + "voice 1\nrun 500\nmatd 5 2 1\nrun 500\nvoice 0\nrun 2000\nmatd 5 2 0\nrun 800\n", lambda r: off(r) and r["dur"][-1] > 2000)
 run("VOX: crash", VOX + "voice 1\nrun 500\ncrash\nrun 300\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
@@ -146,8 +146,8 @@ def sound(hz, secs):  # what comes out of the loudspeaker is what was received
         p = [2 * (q[2 * k] ** 2 + q[2 * k + 1] ** 2) / len(m) / max(q[4], 1) for k in (0, 1)]
         return r["on"] == 0 and p[0] > 0.95 and p[1] < 0.05
     return f
-REC = "sfslow 250\n" + B + menu("41", 1) + "mat 2 2 90 200\n"  # channel 2, 446.000
-PLAY = "mat 3 0 90 200\n" + keys("42") + "mat 3 0 90 500\npwm " + T + "/pwm\nmat 3 0 90 %d\npwm\n"
+REC = "sfslow 250\n" + B + menu("42", 1) + "mat 2 2 90 200\n"  # channel 2, 446.000
+PLAY = "mat 3 0 90 200\n" + keys("43") + "mat 3 0 90 500\npwm " + T + "/pwm\nmat 3 0 90 %d\npwm\n"
 CALL = "tone %d %d\nsig 44600000 150 0\nrun %d\nsig 0 0 0\nrun 3500\n"
 run("a call is recorded and played", REC + CALL % (700, 300, 3000) + PLAY % 4500, sound(700, 3))
 run("a soft one is raised", REC + CALL % (1000, 40, 3000) + PLAY % 4500, sound(1000, 3))

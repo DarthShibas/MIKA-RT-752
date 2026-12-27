@@ -2,6 +2,12 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.2
+
+- **The startup beep has its own switch**, "Start: tone" (menu 31, and in KITSUNE CPS). Before, it went with the key beep. If you had the key beep off, the
+  radio stays silent when it starts
+- The menu lines behind it moved down by one: vibrate is 32 now, VOX 40, the recorder 42 and 43
+
 ## v2.1
 
 - **The start picture is the Shiba Inu** of the new icon, in place of the fox, in all twelve themes
