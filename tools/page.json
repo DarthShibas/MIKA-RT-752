@@ -1,0 +1,21 @@
+{
+ "version": [
+  "source/build.sh",
+  "^V=([\\d.]+)"
+ ],
+ "firmware": "firmware/MIKA_v{v}_RT-752.bin",
+ "changelog": "v{v}",
+ "headings": [
+  "Highlights",
+  "New in v{v}",
+  "Install",
+  "Buttons and settings",
+  "Transmit power",
+  "When it transmits",
+  "What it can't do",
+  "Build",
+  "The other radios",
+  "License"
+ ],
+ "pictures": "2.0"
+}
