@@ -814,17 +814,17 @@ static void drawMain(void)
 	redraw = false;
 }
 
-/* ================= start picture: the fox of the icon ================= */
+/* ================= start picture: the Shiba Inu of the icon ================= */
 static void bootScreen(void)
 {
 	setBg(0, 128, T_UP);
 	bg.lo = th[T_LOW];
 	box(0, 0, 160, 128);
-	lcdWin(40, 3, 80, 86);
-	for (int i = 0; i < 80 * 86; i++) {
-		int v = fox[i >> 1] >> (4 * (i & 1)) & 15;
-		u16 b = bgAt(3 + i / 80);
-		lcdPx(night(!v ? b : v > 6 ? foxPal[v - 7] : mix(b, foxPal[(v - 1) / 3], (v - 1) % 3 + 1, 4)));
+	lcdWin(40, 10, 80, 74);
+	for (int i = 0; i < 80 * 74; i++) {
+		int v = shiba[i >> 1] >> (4 * (i & 1)) & 15;
+		u16 b = bgAt(10 + i / 80);
+		lcdPx(night(!v ? b : v > 6 ? shibaPal[v - 7] : mix(b, shibaPal[(v - 1) / 3], (v - 1) % 3 + 1, 4)));
 	}
 	lcdEnd();
 	text(&FM, 80 - width(&FM, "MIKA") / 2, 92, "MIKA", th[T_ACC], th[T_ACC]);

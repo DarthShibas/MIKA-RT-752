@@ -2,6 +2,10 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.1
+
+- **The start picture is the Shiba Inu** of the new icon, in place of the fox, in all twelve themes
+
 ## v2.0
 
 - **Update mode with PTT**, as on all MIKA and KITSUNE radios: hold PTT and switch on. EXIT leaves it. The factory's loader still writes the

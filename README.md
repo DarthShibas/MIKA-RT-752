@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.0 for the Radtel RT-752
+# MIKA v2.1 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -47,12 +47,9 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels, vibration
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.0
+## New in v2.1
 
-- **Update mode with PTT**, as on all MIKA and KITSUNE radios
-- **MIKA reads and writes the memory itself** when a computer asks. The screen says PC LINK
-- **The lamp flashes** green while a computer reads, red while it writes, and green while the radio scans. **Scan lamp** (menu 29)
-  switches the last one off
+- **The start picture is the Shiba Inu** of the new icon, in place of the fox, in all twelve themes
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -62,7 +59,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says UPDATE MODE. A radio that still has Radtel's firmware is
    just switched on.
-4. Choose **Install MIKA v2.0**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.1**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
