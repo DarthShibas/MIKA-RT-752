@@ -110,7 +110,7 @@ T = tempfile.mkdtemp() if "tempfile" in globals() else __import__("tempfile").mk
 def empty(r):
     for i in range(40):
         d = open(T + "/%d.ppm" % i, "rb").read(); w, h = map(int, d.split(b"\n", 2)[1].split()); px = d[-w * h * 3:]; k = h // 128
-        for y in range(54, 82):
+        for y in range(72, 98):
             row = px[y * k * w * 3:(y * k + 1) * w * 3]
             if any(abs(row[a * k * 3 + c] - row[c + 12 * k]) > 24 for a in range(12, 150) for c in range(3)): return False
     return True

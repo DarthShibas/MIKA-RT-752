@@ -2138,38 +2138,40 @@ static void drawPage(void)
 	case P_FM: {
 		int i;
 		const int st = fmFind();
-		char t[24];
+		char t[32];
 		b[0] = 0;
 		if (st >= 0) { memcpy(b, fst[st].name, 10); b[10] = 0; for (int n = 0; n < 10; n++) if (b[n] < 32 || b[n] > 126) b[n] = 0; }
-		p = str(t, fmList ? "FM LIST " : "FM BROADCAST");
-		if (fmList) {
+		t[0] = 0;
+		if (fmList) {	/* which of the stored stations, at the top right as on all radios */
 			int at = 0, all = 0;
 			for (int n = 0; n < NFM; n++) if (fmHas(n)) { all++; at += n <= st; }
-			p = num(p, at, 1); *p++ = '/'; num(p, all, 1);
+			p = num(t, at, 1); *p++ = '/'; num(p, all, 1);
 		}
-		head(t, b);
+		head("FM RADIO", t);
 		setBg(14, 114, T_UP);
 		box(0, 14, 160, 114);
+		if (b[0]) text(&FM, 80 - width(&FM, b) / 2, 44, b, th[T_ACC], th[T_ACC]);	/* its name, under the frequency */
 		if (typedN) { for (i = 0; i < typedN; i++) b[i] = typed[i]; b[i] = '_'; b[i + 1] = 0; }
 		else { p = num(b, set.fm / 10, 1); *p++ = '.'; num(p, set.fm % 10, 1); }
 		text(&FB, 14, 19, b, GREEN, GREEN);
 		text(&FS, 104, 25, "MHz", th[T_INK], th[T_INK]);
 		if (fmPlay) for (i = 0; i < 9; i++) fill(130 + i * 3, 35 - i, 2, 2 + i, i < fmBars ? GREEN : th[T_NAME]);
-		fill(14, 45, 132, 2, th[T_NAME]);
-		fill(14 + (set.fm - 875) * 129 / 205, 42, 3, 8, th[T_ACC]);
+		for (i = 0; i < 21; i++) fill(16 + i * 129 / 20, 64 - (i % 5 == 2 ? 3 : 0), 1, i % 5 == 2 ? 6 : 3, th[T_NAME]);	/* the dial, 88 to 108 */
+		fill(14, 67, 132, 1, th[T_NAME]);
+		fill(14 + (set.fm - 875) * 129 / 205, 60, 3, 10, th[T_ACC]);
 		bool any = false;
 		for (i = 0; i < 8; i++) { b[i] = rds.ps[i] ? rds.ps[i] : ' '; if (b[i] != ' ') any = true; }
 		b[8] = 0;
 		rdsCall(c);
-		if (!fmPlay) text(&FS, 14, 56, audio ? "A call is coming in" : "...", th[T_ACC], th[T_ACC]);
+		if (!fmPlay) text(&FS, 14, 73, audio ? "A call is coming in" : "...", th[T_ACC], th[T_ACC]);
 		else if (any || c[0]) {
 			if (rds.names > 1 && rds.rt[0] && c[0]) any = false;	/* pieces of the text instead of a name: the call letters are the better one */
-			text(&FM, 14, 53, any ? b : c, th[T_INK], th[T_INK]);
-			if (any) text(&FS, 146 - width(&FS, c), 57, c, th[T_ACC], th[T_ACC]);
+			text(&FS, 14, 73, any ? b : c, th[T_INK], th[T_INK]);
+			if (any) text(&FS, 146 - width(&FS, c), 73, c, th[T_ACC], th[T_ACC]);
 		}
 		if (rds.rt[0] && fmPlay) {	/* the text, broken between words */
 			const char *t = rds.rt;
-			for (int y = 71; y < 107 && *t; y += 12) {
+			for (int y = 86; y < 110 && *t; y += 12) {
 				int n = 0, cut = 0;
 				while (*t == ' ') t++;
 				while (t[n] && n < 39) {
@@ -2186,11 +2188,12 @@ static void drawPage(void)
 			}
 		} else {
 			static const char *const pt[32] = { "", "News", "Information", "Sports", "Talk", "Rock", "Classic Rock", "Adult Hits", "Soft Rock", "Top 40", "Country", "Oldies", "Soft", "Nostalgia", "Jazz", "Classical", "Rhythm and Blues", "Soft R&B", "Foreign Language", "Religious Music", "Religious Talk", "Personality", "Public", "College", "Spanish Talk", "Spanish Music", "Hip Hop", "", "", "Weather", "Emergency Test", "EMERGENCY" };
-			if (rds.pty < 32 && fmPlay) text(&FS, 14, 71, pt[rds.pty], th[T_ACC], th[T_ACC]);
-			text(&FS, 14, 86, fmList ? "UP/DOWN station   # MHz" : "* seek   # list   0-9 MHz", th[T_NAME], th[T_NAME]);
+			if (rds.pty < 32 && fmPlay) text(&FS, 14, 86, pt[rds.pty], th[T_ACC], th[T_ACC]);
 			text(&FS, 14, 99, "Hold UP or DOWN: seek", th[T_NAME], th[T_NAME]);
 		}
-		text(&FS, 14, 114, st < 0 ? "MENU save   EXIT back" : "MENU remove   EXIT back", th[T_INK], th[T_INK]);
+		p = str(t, fmList ? "# freq   * seek   MENU " : "# list   * seek   MENU ");
+		str(p, st < 0 ? "save" : "remove");
+		text(&FS, 9, 114, t, th[T_INK], th[T_INK]);
 		if (note) drawNote();
 		break; }
 	case P_COPY:
@@ -2764,9 +2767,9 @@ static void link(bool update)
 	audioStop();
 	setBg(0, 128, T_UP);
 	box(0, 0, 160, 128);
-	const char *t = update ? "UPDATE MODE" : "PC LINK";
+	const char *t = update ? "FIRMWARE UPDATE" : "PC LINK";
 	text(&FM, 80 - width(&FM, t) / 2, 44, t, th[T_ACC], th[T_ACC]);
-	t = update ? "EXIT leaves" : "Reading and writing";
+	t = update ? "Don't switch off" : "Reading and writing";
 	text(&FS, 80 - width(&FS, t) / 2, 72, t, th[T_INK], th[T_INK]);
 	light();
 	for (int i = 0; i < 256; i++) lInv[kCode[i]] = i;

@@ -2,6 +2,13 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.3
+
+- **FM stations look the same on every radio:** `#` goes from the frequency to the station list and back, on the same screen. The number, like
+  1/6, is at the top right, and the name under the frequency. The dial has marks, and what RDS says is below it
+- **FIRMWARE UPDATE** instead of UPDATE MODE. That screen and PC LINK look and say the same as on the RT-890
+- Tried in an emulator, not on a real radio yet
+
 ## v2.2
 
 - **The startup beep has its own switch**, "Start: tone" (menu 31, and in KITSUNE CPS). Before, it went with the key beep. If you had the key beep off, the

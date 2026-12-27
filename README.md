@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.2 for the Radtel RT-752
+# MIKA v2.3 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,13 +8,13 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > every version is tested in an emulator. Make the full backup first: it brings the old firmware back. Try receiving first, then
 > transmit briefly on low power into a dummy load or a good antenna.
 
-![Start picture, receiving, spectrum, channel list, weather radio, FM stations, key list and menu](images/screens.png)
+![Start picture, receiving, spectrum, channel list, weather radio, FM radio, key list and menu](images/screens.png)
 
 ## Highlights
 
 - **999 channels, shared by A and B**, instead of 256 for each side. Names, zones, and a channel list on the screen
 - **Spectrum** of one whole band at a time. UP and DOWN go from signal to signal, not to noise, and play what is there
-- **FM broadcast with RDS:** 40 stations with names, the song or show, and the call letters
+- **FM broadcast with RDS:** 40 stations with names, the song or show, and the call letters. `#` goes from the frequency to the station list
 - **Weather radio** that finds the strongest NOAA channel, and an alert that listens for the 1050 Hz tone
 - **Recorder** for the calls you receive, up to about 4 minutes 45 seconds, and **VOX**
 - **Copy frequency:** finds the frequency and the CTCSS or DCS tone of a radio that transmits close by
@@ -47,11 +47,12 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels, vibration
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.2
+## New in v2.3
 
-- **The startup beep has its own switch**, "Start: tone" (menu 31, and in KITSUNE CPS). Before, it went with the key beep. If you had the key beep off, the
-  radio stays silent when it starts
-- The menu lines behind it moved down by one: vibrate is 32 now, VOX 40, the recorder 42 and 43
+- **FM stations look the same on every radio:** `#` goes from the frequency to the station list and back, on the same screen. The number, like
+  1/6, is at the top right, and the name under the frequency. The dial has marks, and what RDS says is below it
+- **FIRMWARE UPDATE** instead of UPDATE MODE. That screen and PC LINK look and say the same as on the RT-890
+- Tried in an emulator, not on a real radio yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -59,9 +60,9 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 
 1. Get [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) for the Mac and choose **Radtel RT-752**.
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
-3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says UPDATE MODE. A radio that still has Radtel's firmware is
+3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
    just switched on.
-4. Choose **Install MIKA v2.2**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.3**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -89,7 +90,7 @@ These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 3
 MENU takes it along, EXIT leaves.
 
 **In the FM radio:** UP, DOWN and the knob tune, or go through the list; held, they look for a station. `*` the next one up, `#` list or
-frequency, MENU saves or removes, digits type a frequency, EXIT or hold 0 leaves. The yellow keys always go through the list.
+frequency (in the list, its number is at the top right), MENU saves or removes, digits type a frequency, EXIT or hold 0 leaves. The yellow keys always go through the list.
 
 All settings are in the radio's menu and in KITSUNE CPS, with the same names.
 
