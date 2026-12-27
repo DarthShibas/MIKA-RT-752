@@ -7,6 +7,19 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > **Test version.** Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, spectrum and scan have worked on one real radio. Its power is in the table below. Make the full backup first: it brings the old
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
+## 999 channels, shared by A and B
+
+**A and B no longer have separate lists of 256 channels.** There is one list of 999, and both sides use all of it: either side can be on
+any channel, also both on the same one. A channel is saved once and works on A and on B.
+
+| | Radtel's firmware | MIKA |
+|---|---|---|
+| Side A | its own 256 channels | all 999 |
+| Side B | another 256 channels | all 999 |
+| Different channels in all | 512 | **999** |
+
+The channels that were on the radio are copied into the new list when MIKA first starts, side A's first and then side B's.
+
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
 
 ## New in v2.0
@@ -156,8 +169,8 @@ motor hangs on a switch line that was held on. Both are fixed, and the emulator 
 **To install over v0.1 or v0.2: switch off, hold PTT and both side keys, switch on, let go, then choose Install.**
 
 ## What's in it
-- **One list of 999 channels** for both sides: A and B can each be on any of them. The channels that were on the radio keep
-  their numbers: 1-250 were side A, 251-500 side B. Radtel's own firmware still finds its lists as they were
+- **One list of 999 channels** for both sides instead of 256 for each. Where the old ones are: 1-250 were side A and 251-500 side B,
+  501-506 the last six of A and 507-512 the last six of B. Radtel's own firmware still finds its lists as they were
 - **Channel list** on the screen, channel names that can be typed on the radio, saving to the first free channel
 - **Spectrum** of one whole band: 10 m, 6 m, aircraft, 2 m, two emergency service bands, weather, 1.25 m, 70 cm, GMRS, 33 cm, 23 cm. UP and DOWN go
   from signal to signal, not to noise, and play what is there
