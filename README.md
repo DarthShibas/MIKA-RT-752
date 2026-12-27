@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v1.9 for the Radtel RT-752
+# MIKA v2.0 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,6 +8,16 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start, receiving, spectrum, channel list, weather, frequency copy, key list, last heard, standby screen and themes](images/screens.png)
+
+## New in v2.0
+
+- **Update mode with PTT**, as on all MIKA and KITSUNE radios: hold PTT and switch on. EXIT leaves it. The factory's loader still writes the
+  program itself, with a dark screen; how its lamp behaves is up to it
+- **MIKA reads and writes the memory itself** when a computer asks, in the words of the factory's loader, so other programs work too. The
+  screen says PC LINK
+- **The lamp flashes** green while a computer reads the radio, red while it writes, and green while the radio scans. **Scan lamp** (menu 29, and in
+  KITSUNE CPS) switches the last one off
+- The menu numbers after 28 are one higher: buttons begin at 35
 
 ## New in v1.9
 
@@ -173,15 +183,15 @@ Voice prompts. There is no scrambler: it isn't allowed on the amateur bands.
 
 ## Install
 Use [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D): choose **Radtel RT-752**, open **Firmware**, make the
-full backup, then choose **Install MIKA v1.9**. No keys to hold.
+full backup, then choose **Install MIKA v2.0**. Hold PTT while switching the radio on: the screen says UPDATE MODE.
 
-If the radio isn't found, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
+If the radio doesn't start, or an update was interrupted: switch it off, **hold PTT and both side keys, and switch it on**. That is
 the update mode. It is never overwritten, so an update can always be repeated.
 
 **Going back:** in the same place, choose **Install another .bin** and take your full backup.
 
 ## Keys
-These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 34 on change most of them.
+These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 35 on change most of them.
 
 | Key | Press | Hold |
 |---|---|---|

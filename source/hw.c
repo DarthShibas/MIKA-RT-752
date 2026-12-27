@@ -9,7 +9,8 @@
 extern u32 _sdata, _edata, _sidata, _sbss, _ebss, _estack;
 int main(void);
 volatile u32 ms;
-u8 rxb[16];
+u8 rxb[16], *rxp = rxb;
+volatile u16 rxMax = sizeof rxb;
 volatile u16 rxn;
 volatile u32 rxt;
 
@@ -463,7 +464,7 @@ static void usart(void)
 	u8 b = R32(USART1 + 4);
 	(void)s;
 	R32(USART1) = 0;
-	if (rxn < sizeof rxb) rxb[rxn++] = b;
+	if (rxn < rxMax) rxp[rxn++] = b;
 	rxt = ms;
 }
 static void start(void)

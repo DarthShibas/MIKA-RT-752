@@ -31,8 +31,9 @@ off = lambda r: not r["tx"] and not r["pa"]
 run("PTT transmits and stops", B + P % 500, lambda r: r["on"] == 1 and off(r) and 400 < r["dur"][0] < 800)
 run("UHF uses its own power stage", B + "mat 2 2 90 300\n" + P % 400, lambda r: r["on"] == 1 and off(r) and "BKW 33=0136" in r["text"] and "PB7=1" not in r["text"])
 run("VHF doesn't switch the UHF stage on", B + P % 400, lambda r: "BKW 33=0136" not in r["text"] and "PB7=1" in r["text"])
-run("PTT held at power-on", "mat 5 2 5000 600\n", lambda r: r["on"] == 0 and off(r))
-run("PTT held at power-on, then pressed again", "mat 5 2 5000 600\n" + P % 400, lambda r: r["on"] == 1 and off(r))
+run("PTT held at power-on: update mode", "mat 5 2 5000 600\n", lambda r: r["on"] == 0 and off(r))
+run("PTT in the update mode does nothing", "mat 5 2 5000 600\n" + P % 400, lambda r: r["on"] == 0 and off(r))
+run("EXIT leaves the update mode", "mat 5 2 3000 600\nmat 3 3 200 100\n" + B + P % 400, lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
 run("air band channel can't transmit", B + "mat 2 2 90 200\n" * 2 + P % 400, lambda r: r["on"] == 0)
 run("weather channel can't transmit", B + "mat 2 3 90 200\n" + P % 400, lambda r: r["on"] == 0)
 run("VFO in the amateur band", B + VFO + keys("145500") + P % 400, lambda r: r["on"] == 1 and off(r))
@@ -83,7 +84,7 @@ def buzz(r):  # on for about 0.3 s, once, and never together with the transmitte
         if on and tx: return False
     return not on and L and all(150 < x < 450 for x in L) and L
 ME = "mat 3 0 90 200\n"
-VIB = ME + keys("30") + ME + "mat 2 2 90 200\n" + ME + "mat 3 3 90 6000\n"
+VIB = ME + keys("31") + ME + "mat 2 2 90 200\n" + ME + "mat 3 3 90 6000\n"
 run("vibrates once when a signal comes", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 3000\nsig 0 0 0\nrun 1000\nsig 44600000 150 0\nrun 1500\n", lambda r: buzz(r) and len(buzz(r)) == 1, True)
 run("transmitting stops the vibration", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 60\n" + P % 600, lambda r: r["on"] == 1 and off(r) and (buzz(r) is not False or not re.search("BKW 33=\\w*[89a-f] ", r["text"])), True)
 run("automatic shift stays in the amateur bands", B + VFO + keys("146940") + P % 400, lambda r: r["on"] == 1 and off(r) and re.search(r"BKW 38=4c10", r["text"]) is not None)
@@ -119,17 +120,17 @@ MENU24 = B + "mat 3 0 90 200\n" + keys("24") + "mat 3 0 90 200\n" + "mat 2 2 90 
 kept = lambda r: any(l.split()[2:6] == ["39", "37", "4b", "4d"] and l.split()[11] == "04" for l in r["text"].splitlines() if l.startswith("sf 3f"))
 run("a chosen theme is saved at once", MENU24 + "mat 3 0 90 200\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
 run("PTT while choosing keeps it too", MENU24 + P % 300 + "run 900\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
-# VOX and the recorder. Menu 38 VOX, 39 how long, 40 record calls, 41 recordings
+# VOX and the recorder. Menu 39 VOX, 40 how long, 41 record calls, 42 recordings
 import math
 def menu(n, up): return "mat 3 0 90 200\n" + keys(n) + "mat 3 0 90 200\n" + "mat 2 2 90 150\n" * up + "mat 3 0 90 200\nmat 3 3 90 300\n"
-VOX = B + menu("38", 3) + "run 1200\n"
+VOX = B + menu("39", 3) + "run 1200\n"
 run("VOX transmits while somebody speaks", VOX + "voice 1\nrun 1500\nvoice 0\nrun 3000\n", lambda r: r["on"] == 1 and off(r) and 2200 < r["dur"][0] < 3000)
 run("VOX: a pause between words", VOX + "voice 1\nrun 700\nvoice 0\nrun 600\nvoice 1\nrun 700\nvoice 0\nrun 3000\n", lambda r: r["on"] == 1 and off(r))
 run("VOX: nothing without a voice", VOX + "run 8000\n", lambda r: r["on"] == 0)
 run("VOX off: a voice does nothing", B + "voice 1\nrun 5000\n", lambda r: r["on"] == 0)
 run("VOX: not while receiving", VOX + "sig 14694000 150 1024\nrun 300\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
 run("VOX: not in the menu", VOX + "mat 3 0 90 300\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
-run("VOX: not on a channel that only receives", B + menu("38", 3) + "mat 2 3 90 300\nrun 1500\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
+run("VOX: not on a channel that only receives", B + menu("39", 3) + "mat 2 3 90 300\nrun 1500\nvoice 1\nrun 3000\n", lambda r: r["on"] == 0)
 run("VOX: noise that never ends is cut off", VOX + "voice 1\nrun 190000\n", lambda r: r["on"] == 1 and off(r) and 178000 < r["dur"][0] < 183000)
 run("VOX: PTT takes over", VOX + "voice 1\nrun 500\nmatd 5 2 1\nrun 500\nvoice 0\nrun 2000\nmatd 5 2 0\nrun 800\n", lambda r: off(r) and r["dur"][-1] > 2000)
 run("VOX: crash", VOX + "voice 1\nrun 500\ncrash\nrun 300\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
@@ -145,8 +146,8 @@ def sound(hz, secs):  # what comes out of the loudspeaker is what was received
         p = [2 * (q[2 * k] ** 2 + q[2 * k + 1] ** 2) / len(m) / max(q[4], 1) for k in (0, 1)]
         return r["on"] == 0 and p[0] > 0.95 and p[1] < 0.05
     return f
-REC = "sfslow 250\n" + B + menu("40", 1) + "mat 2 2 90 200\n"  # channel 2, 446.000
-PLAY = "mat 3 0 90 200\n" + keys("41") + "mat 3 0 90 500\npwm " + T + "/pwm\nmat 3 0 90 %d\npwm\n"
+REC = "sfslow 250\n" + B + menu("41", 1) + "mat 2 2 90 200\n"  # channel 2, 446.000
+PLAY = "mat 3 0 90 200\n" + keys("42") + "mat 3 0 90 500\npwm " + T + "/pwm\nmat 3 0 90 %d\npwm\n"
 CALL = "tone %d %d\nsig 44600000 150 0\nrun %d\nsig 0 0 0\nrun 3500\n"
 run("a call is recorded and played", REC + CALL % (700, 300, 3000) + PLAY % 4500, sound(700, 3))
 run("a soft one is raised", REC + CALL % (1000, 40, 3000) + PLAY % 4500, sound(1000, 3))
@@ -182,6 +183,9 @@ def ended(w):  # 11, 12 ... and then only the last one, and side B by turns
     return n > 3 and set(w[n:]) <= {w[n - 1], 4}
 SCAN = "sig 15022500 150 0\n" + B + "mat 1 0 900 1500\necho MARK\n"
 CLICK = {1: "in C14 0\nrun 20\nin C13 0\nrun 20\nrun 60\n", -1: "in C13 0\nrun 20\nin C14 0\nrun 20\nrun 60\n"}
+blink = lambda r: len(re.findall(r"^PA14=0", r["text"].split("MARK")[-1], re.M))
+run("the lamp flashes while scanning", B + "mat 1 0 900 1500\necho MARK\nrun 2560\n", lambda r: r["on"] == 0 and blink(r) >= 9)
+run("and not when it is switched off", B + menu("29", 1) + "mat 1 0 900 1500\necho MARK\nrun 2560\n", lambda r: r["on"] == 0 and blink(r) == 0)
 run("scan stays on the signal", SCAN + "run 2000\n", lambda r: tuned(r) in ([], [10]) and heard(r))
 run("UP goes on from it", SCAN + "mat 2 2 90 600\n", lambda r: tuned(r)[:5] == [11, 12, 13, 14, 15])
 run("DOWN goes on the other way", SCAN + "mat 3 1 90 600\n", lambda r: tuned(r)[:5] == [9, 8, 7, 6, 5])

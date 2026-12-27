@@ -69,7 +69,8 @@ extern struct Mark { s16 val; u8 idx; } aMark[2];
 void audioStart(int mode);
 void audioStop(void);
 void uartTx(u8 b);
-extern u8 rxb[16];
+extern u8 rxb[16], *rxp;	/* where the cable's bytes go, and how many fit */
+extern volatile u16 rxMax;
 extern volatile u16 rxn;
 extern volatile u32 rxt;
 void *memcpy(void *, const void *, size_t);

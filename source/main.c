@@ -5,7 +5,7 @@
 
 /* ================= settings and channels ================= */
 enum { S_SQL, S_STEP, S_DUAL, S_THEME, S_LIGHT, S_BEEP, S_TOT, S_BUSY, S_SK1, S_SK2, S_SHOW, S_TAIL, S_MIC, S_ROGER, S_SAVER, S_BRIGHT, S_DIM, S_LAMP, S_WX, S_MENU, S_UD, S_KNOB, S_ZONE, S_RESUME, S_VIB, S_ARS, S_N,
-	S_VOX = S_N, S_HANG, S_REC, S_ALL };	/* these are kept behind the buttons, where v0.5 to v1.3 have zeros */
+	S_VOX = S_N, S_HANG, S_REC, S_SDARK, S_ALL };	/* these are kept behind the buttons, where v0.5 to v1.3 have zeros */
 enum { H_0, H_S1 = 10, H_S2, H_HASH, H_R, H_MODE, H_L, H_HELD, H_PSTAR = H_HELD, H_PR, H_PHASH, H_PL, H_N };	/* buttons: held down, then four that are pressed. L and R: the yellow keys */
 #define NACT 24
 #define NZONE 10
@@ -19,7 +19,7 @@ typedef struct {
 	u16 seq;
 	u8 v[26];
 	u16 ch[2];	/* channel number, 0-511: both sides use the same list */
-	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list, 5 since v1.9: the settings all radios share */
+	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list, 5 since v1.9: the settings all radios share, 6 since v2.0: the lamp while scanning */
 	Chan vfo[2];
 	char dtmf[18];
 	u8 k[24];	/* what the buttons do; v0.3 has its checksum here, v0.4 behind 18 of them */
@@ -45,7 +45,7 @@ static u32 setDirty;
 static struct { u8 sec[4096]; } big __attribute__((aligned(4)));	/* one flash sector */
 
 static const u32 steps[] = { 250, 500, 625, 833, 1000, 1250, 2500, 5000, 10000, 100000 };	/* 10 Hz */
-static const u8 limits[S_ALL] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1, NZONE, 2, 1, 1, 5, 4, 1 };
+static const u8 limits[S_ALL] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1, NZONE, 2, 1, 1, 5, 4, 1, 1 };
 /* The buttons as they come, the same on all MIKA and KITSUNE radios: 0 FM, 1 scan, 2 A/B, 3 channels or VFO, 4 copy, 5 weather, 6 power,
  * 7 VOX, 8 reverse, 9 last heard; upper side key power, held spectrum; lower side key weather, held monitor */
 static const u8 keyDef[H_N] = { 20, 2, 6, 16, 10, 12, 5, 22, 13, 11, 3, 1, 13, 19, 14, 20, 2, 6, 16, 9 };
@@ -1377,15 +1377,15 @@ static void playTask(void)
 
 /* ================= menu ================= */
 enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_ARS, M_SAVE, M_NAME, M_DEL, M_SCAN, M_CZONE, M_ZONE, M_RESUME, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
-	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_BEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_VOX, M_HANG, M_REC, M_RECS, M_KEY, M_UPD = M_KEY + H_N, M_ABOUT, M_N };
+	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_SLAMP, M_BEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_VOX, M_HANG, M_REC, M_RECS, M_KEY, M_UPD = M_KEY + H_N, M_ABOUT, M_N };
 static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Auto shift (VFO)", "Save to channel", "Channel name",
 	"Delete channel", "In scan", "Channel's zone", "Zone", "Scan resumes", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
-	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Key beep", "Vibrate", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob", "VOX", "VOX ends after", "Record calls", "Recordings",
+	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Scan lamp", "Key beep", "Vibrate", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob", "VOX", "VOX ends after", "Record calls", "Recordings",
 	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold #", "Hold yellow right", "Hold EXIT", "Hold yellow left",
 	"Press *", "Press yellow right", "Press #", "Press yellow left", "Update mode", "About" };
 static const u8 mSet[M_N] = { [M_SQL] = S_SQL + 1, [M_STEP] = S_STEP + 1, [M_ARS] = S_ARS + 1, [M_ZONE] = S_ZONE + 1, [M_RESUME] = S_RESUME + 1, [M_DUAL] = S_DUAL + 1,
 	[M_WX] = S_WX + 1, [M_BUSY] = S_BUSY + 1, [M_TAIL] = S_TAIL + 1, [M_TOT] = S_TOT + 1, [M_MIC] = S_MIC + 1, [M_ROGER] = S_ROGER + 1, [M_THEME] = S_THEME + 1,
-	[M_BRIGHT] = S_BRIGHT + 1, [M_LIGHT] = S_LIGHT + 1, [M_DIM] = S_DIM + 1, [M_LAMP] = S_LAMP + 1, [M_BEEP] = S_BEEP + 1, [M_VIB] = S_VIB + 1, [M_MENU] = S_MENU + 1,
+	[M_BRIGHT] = S_BRIGHT + 1, [M_LIGHT] = S_LIGHT + 1, [M_DIM] = S_DIM + 1, [M_LAMP] = S_LAMP + 1, [M_SLAMP] = S_SDARK + 1, [M_BEEP] = S_BEEP + 1, [M_VIB] = S_VIB + 1, [M_MENU] = S_MENU + 1,
 	[M_SAVER] = S_SAVER + 1, [M_SHOW] = S_SHOW + 1, [M_SK1] = S_SK1 + 1, [M_SK2] = S_SK2 + 1, [M_UD] = S_UD + 1, [M_KNOB] = S_KNOB + 1, [M_VOX] = S_VOX + 1, [M_HANG] = S_HANG + 1, [M_REC] = S_REC + 1 };
 #define ISKEY(i) ((i) >= M_KEY && (i) < M_UPD)
 static bool menuOn, editing;
@@ -1435,6 +1435,7 @@ static s32 mGet(int i)
 	case M_RXT: return toneIdx(k->rxt);
 	case M_TXT: return toneIdx(k->txt);
 	case M_SCAN: return k->scan;
+	case M_SLAMP: return !SV(S_SDARK);
 	case M_CZONE: return k->zone;
 	case M_SHIFT: for (int j = 1; j < 3; j++) { if (k->tx == k->rx + shifts[j]) return j * 2 - 1; if (k->tx + shifts[j] == k->rx) return j * 2; } return 0;
 	case M_SAVE: { s32 n = set.mr[set.side] ? -1 : chFree(); return n < 0 ? set.ch[set.side] : n; }	/* a VFO goes to the first free one */
@@ -1464,7 +1465,7 @@ static void mText(char *p, int i, s32 v)
 	case M_SHIFT: s = sh[v]; break;
 	case M_SAVE: { Chan t; char n[13]; n[0] = 0; if (i != mi || !editing) { str(p, "Choose a number"); return; } bool u = chRead(v, &t, n); p = num(p, v + 1, 3); *p++ = ' '; str(p, u ? n : "(empty)"); return; }
 	case M_DEL: s = v ? "Yes, delete" : "No"; break;
-	case M_UPD: s = v ? "Yes, restart" : "No"; break;
+	case M_UPD: s = v ? "Yes" : "No"; break;
 	case M_THEME: s = themeNames[v]; break;
 	case M_NAME: s = set.mr[set.side] ? name[set.side] : "Only for channels"; break;
 	case M_MIC: case M_BRIGHT: p = num(p, v + 1, 1); str(p, " of 5"); return;
@@ -1487,7 +1488,7 @@ static void mText(char *p, int i, s32 v)
 	}
 	str(p, s);
 }
-static void loader(void);
+static void link(bool update);
 static void openPage(int p);
 static void lightSet(void);
 static int wxBest(void);
@@ -1516,8 +1517,9 @@ static void mPut(int i, s32 v)
 		loadSide(0); loadSide(1); touchSet(); applySide(); say("Saved");
 		return; }
 	case M_DEL: if (v && set.mr[s]) { chErase(set.ch[s]); set.mr[s] = 0; loadSide(0); loadSide(1); touchSet(); applySide(); say("Deleted"); } return;
-	case M_UPD: if (v) loader(); return;
+	case M_UPD: if (v) link(true); return;
 	case M_ABOUT: return;
+	case M_SLAMP: SV(S_SDARK) = !v; touchSet(); return;
 	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } SV(mSet[i] - 1) = v; touchSet(); theme(); if (i == M_REC && !v) recStop(); if (i == M_VOX) applySide(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_ZONE) zoneGo(); if (i == M_MIC) rfMic(); if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
 	}
 	reverse = false;
@@ -1706,6 +1708,7 @@ static void fmLoad(void)
  * the knob and the pad, and the recorder stay as they were chosen */
 static void unify(void)
 {
+	if (set.rev == 5) { set.rev = 6; setDirty = 1; }	/* the lamp while scanning: tells the CPS that it is there */
 	if (set.rev > 4) return;
 	u8 keep[] = { S_THEME, S_UD, S_KNOB, S_ZONE, S_SQL }, was[5];
 	for (int i = 0; i < 5; i++) was[i] = set.v[keep[i]];
@@ -1713,7 +1716,7 @@ static void unify(void)
 	for (int i = 0; i < 5; i++) set.v[keep[i]] = was[i];
 	memcpy(set.k, keyDef, H_N);
 	SV(S_VOX) = 0;
-	set.rev = 5;
+	set.rev = 6;
 	setDirty = 1;
 }
 static int fmFind(void) { for (int i = 0; i < NFM; i++) if (fst[i].f == set.fm) return i; return -1; }
@@ -2434,6 +2437,15 @@ static void scanHere(void)	/* the scan ends on the channel it is on */
 	redraw = true;
 	loadSide(set.side); touchSet(); applySide();
 }
+/* The lamp flashes while the radio scans; a signal has it for itself */
+static void scanLamp(void)
+{
+	static bool was;
+	bool now = scanning && !rxOpen && !audio && !txOn && !SV(S_SDARK);
+	if (now && (ms >> 7 & 1)) LO(LED_RX);
+	else if (now || (was && !audio)) HI(LED_RX);
+	was = now;
+}
 static void scanStop(void)	/* stay where the last signal was, not where the scan happens to be */
 {
 	int s = set.side;
@@ -2673,8 +2685,8 @@ static void knob(void)	/* channel knob: one step for each click */
 }
 
 /* ================= cable ================= */
-/* The factory's loader does all reading and writing. It stays on when the first flash sector starts with A4 49. */
-static void loader(void)
+/* The factory's loader writes the program memory. It stays on when the first flash sector starts with A4 49. */
+static void __attribute__((noreturn)) loader(void)
 {
 	static const u8 f[2] = { 0xA4, 0x49 };
 	txEnd();
@@ -2682,7 +2694,117 @@ static void loader(void)
 	if (setDirty) setSave();
 	sfErase(0);
 	sfWrite(0, f, 2);
-	reboot();
+	for (;;) reboot();
+}
+/* Reading and writing, in the words of the factory's loader, so that every program for this radio works with both. The lamp
+ * flashes: green reading, red writing. Program memory is read here too; to write it the factory's loader takes over */
+static u32 be32(const u8 *p) { return (u32)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+static u8 *const lb = (u8 *)bandPx, *const lInv = (u8 *)bandPx + 1100;	/* a packet; the table turned round */
+static u8 lr;
+static u32 lsum;
+static void lput(u8 b) { lsum += b; uartTx(kRandom[lr++] + b); feed(); }
+static void lhead(const char *six) { lr = ms; uartTx(lr); for (int i = 0; i < 6; i++) lput(six[i]); lsum = 0x5AA5; }
+static void lend(void) { u32 s = lsum; for (int i = 24; i >= 0; i -= 8) lput(s >> i); }
+static bool lok(u32 from, u32 to) { u32 s = 0x5AA5; for (u32 i = from; i < to; i++) s += lb[i]; return s == be32(lb + to); }
+static void lread(u32 a, u32 n)
+{
+	u8 c[64], k = ms;
+	lhead("\x5a\x64\x99\xa8\xb6\x7a");
+	for (int i = 7; i < 13; i++) lput(lb[i]);
+	for (u32 i = 0; i < n; i++) {
+		if (!(i & 63)) {
+			if (a < 0x20000) memcpy(c, (const u8 *)0x08000000 + a, 64);
+			else if (a >= 0x40000) sfRead(a - 0x40000, c, 64);
+			else memset(c, 255, 64);
+			a += 64;
+		}
+		lput(lInv[c[i & 63]] + kRandom[i & 255] - kCode[k]);
+	}
+	lput(k);
+	lend();
+}
+static bool lwrite(u32 a, const u8 *d, u32 n)	/* a sector is erased with its first block; elsewhere in it the rest is kept */
+{
+	u32 o = a & 4095, s = a - o;
+	if (o + n > 4096 || a >= 0x400000 || a < 0x4000) return false;	/* the calibration is below */
+	sfRead(s, big.sec, 4096);
+	bool clean = true;
+	for (u32 i = 0; i < n; i++) if (big.sec[o + i] != 255) clean = false;
+	if (!o || !clean) {
+		sfErase(s);
+		if (o) { memcpy(big.sec + o, d, n); sfWrite(s, big.sec, 4096); }
+	}
+	if (!o || clean) sfWrite(a, d, n);
+	sfRead(a, big.sec, n);
+	return !memcmp(big.sec, d, n);
+}
+static void lflash(int lamp)
+{
+	static u32 at;
+	if (ms - at < 120) return;
+	at = ms;
+	R32(PA + 0x18) = 1u << (27 - lamp);	/* the other one off */
+	R32(PA + 0x14) ^= 1u << lamp;
+}
+static void link(bool update)
+{
+	if (txOn) txEnd();
+	fmStop();
+	mute();
+	if (setDirty) setSave();
+	audioStop();
+	setBg(0, 128, T_UP);
+	box(0, 0, 160, 128);
+	const char *t = update ? "UPDATE MODE" : "PC LINK";
+	text(&FM, 80 - width(&FM, t) / 2, 44, t, th[T_ACC], th[T_ACC]);
+	t = update ? "EXIT leaves" : "Reading and writing";
+	text(&FS, 80 - width(&FS, t) / 2, 72, t, th[T_INK], th[T_INK]);
+	light();
+	for (int i = 0; i < 256; i++) lInv[kCode[i]] = i;
+	HI(LED_RX); HI(LED_TX);
+	if (update) LO(LED_RX);
+	u32 heard = ms;
+	bool said = !update;
+	rxn = 0; rxp = lb; rxMax = 1100;
+	if (said) { lhead("\x5a\x33\x75\x69\xca\xbb"); }
+	for (;;) {
+		feed();
+		if (rxn && ms - rxt > 150) rxn = 0;	/* a packet that never ends */
+		if (!said && keyNow == KEXIT) { while (keyNow != KNONE) feed(); wait(50); reboot(); }
+		if (ms - heard > (said ? 20000 : 180000)) reboot();
+		if (rxn < 7) continue;
+		u8 op = lb[2] - kRandom[(u8)(lb[0] + 1)];
+		u32 want = op == 0x46 ? 17 : op == 0x45 ? 13 : 7;
+		if (rxn < want) continue;
+		if (op == 0x45) {
+			u8 r = lb[0] + 10;
+			u32 n = (u8)(lb[11] - kRandom[r]) << 8;
+			n |= (u8)(lb[12] - kRandom[(u8)(r + 1)]);
+			if (n > 1024) { rxn = 0; continue; }
+			want += n + 5;
+			if (rxn < want) continue;
+		}
+		u8 r = lb[0];
+		for (u32 i = 1; i < want; i++) lb[i] -= kRandom[r++];
+		rxn = 0;
+		u32 a = be32(lb + 7), n = lb[11] << 8 | lb[12];
+		if (!memcmp(lb + 1, "\x5a\x33\x57\x96\xac\xbb", 6)) lhead("\x5a\x33\x75\x69\xca\xbb");
+		else if (!memcmp(lb + 1, "\x5a\x13\x22\x43\x25\x57", 6)) { wait(20); reboot(); }
+		else if (!memcmp(lb + 1, "\x5a\x46\x99\x8a\x6b\xa7", 6) && n <= 1024 && lok(7, 13)) {
+			lflash(14);
+			lread(a, n);
+		} else if (!memcmp(lb + 1, "\x5a\x45\x88\x79\x52\x96", 6) && lok(7, 14 + n)) {
+			u8 k = kCode[lb[13 + n]];
+			if (a < 0x40000) loader();	/* the program asks again, and the loader answers */
+			for (u32 i = 0; i < n; i++) lb[13 + i] = kCode[(u8)(lb[13 + i] - kRandom[i & 255] + k)];
+			lflash(13);
+			if (!lwrite(a - 0x40000, lb + 13, n)) continue;
+			lhead("\x5a\x54\x88\x97\x25\x69");
+			lend();	/* ten bytes: programs wait for all of them */
+		} else continue;
+		said = true;
+		heard = ms;
+	}
 }
 static bool cable(void)	/* a computer says hello: a seed, then six bytes hidden with the table */
 {
@@ -2691,7 +2813,7 @@ static bool cable(void)	/* a computer says hello: a seed, then six bytes hidden 
 	u8 r = rxb[0], i = 0;
 	if (rxn >= 7) while (i < 6 && (u8)(rxb[i + 1] - kRandom[r++]) == hello[i]) i++;
 	rxn = 0;
-	if (i == 6) loader();
+	if (i == 6) link(false);
 	return false;
 }
 
@@ -2844,6 +2966,10 @@ int main(void)
 	lcdInit();
 	rfInit();
 	rfMic();
+	if (!IN(PA, 6)) {	/* PTT held while switching on: the update mode of all MIKA and KITSUNE radios */
+		wait(100);
+		if (!IN(PA, 6)) link(true);
+	}
 	bootScreen();
 	lightSet();
 	if (set.fresh) {
@@ -2871,6 +2997,7 @@ int main(void)
 		voxTask();
 		if (playing) playTask(); else radioTask();
 		recTask();
+		scanLamp();
 		saveTask();
 		if (note && ms - noteAt > 1300) { note = 0; redraw = true; }
 		if (typedN && ms - typedAt > 5000) { typedN = 0; redraw = true; }
