@@ -6,9 +6,9 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 **This is a personal project.** Anyone is welcome to use it, at their own risk.
 
-> **How far it is tested.** v2.8 runs on one real radio: the zone for each side, the new menu, the recorder and the vibration worked there.
-> What is new in v2.9 has run in an emulator. Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, scan and the themes were
-> tried on the real radio one by one; VOX wasn't. Every version is tested in an emulator. Make the full backup first: it brings the old
+> **How far it is tested.** v2.9 runs on one real radio: reading and writing, the vibration, the recorder, the zone for each side and the
+> menu work there. Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, scan and the themes were tried on it one by one, and
+> the power was measured; VOX wasn't tried. Every version is tested in an emulator too. Make the full backup first: it brings the old
 > firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start picture, main screen with a zone on A and on B, receiving, channel list, the menu with its groups, settings and choices, spectrum, weather radio, FM radio and key list](images/screens.png)
@@ -21,7 +21,8 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 - **Spectrum** of one whole band at a time. UP and DOWN go from signal to signal, not to noise, and play what is there
 - **FM broadcast with RDS:** 40 stations with names, the song or show, and the call letters. `#` goes from the frequency to the station list
 - **Weather radio** that finds the strongest NOAA channel, and an alert that listens for the 1050 Hz tone
-- **Recorder** for the calls you receive, up to about 4 minutes 45 seconds, and **VOX**
+- **Recorder** for the calls you receive, up to about 4 minutes 45 seconds. KITSUNE CPS 2.95 gets them to the Mac and saves them as sound files
+- **VOX,** with five levels
 - **Copy frequency:** finds the frequency and the CTCSS or DCS tone of a radio that transmits close by
 - **Twelve color themes**, and a very dim standby screen
 - **The same buttons, settings and three powers** as every MIKA and KITSUNE radio. Every button can be changed
@@ -64,7 +65,7 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - **The list of recordings doesn't flicker any more.** While one played, the whole screen was drawn anew every second; now it is only the time
 - **Every other screen was checked for flicker** in the emulator. Lists (channels, zones, last heard, held keys), weather radio, copy frequency,
   DTMF code, channel name and a new band in the spectrum had some, and are drawn in one go now
-- Tested in an emulator, not on a real radio yet
+- Runs on a real radio: the vibration, and recordings without flicker, are confirmed there
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -114,14 +115,16 @@ All settings are in the radio's menu and in KITSUNE CPS, in the same groups.
 
 | | Low | Medium | High |
 |---|---|---|---|
-| 2 m | 1 W | 5.75 W | **11.5 W** |
-| 70 cm | 1 W | 4.25 W | **8.5 W** |
-| 1.25 m | up to 0.24 W on any of them: the radio has no power stage for this band | | |
+| 2 m | 1.1 W | 6.95 W | 12.5 W |
+| 70 cm | 2.95 W | 6.65 W | 10.92 W |
+| 1.25 m | 0.07 W | 0.3 W | 0.35 W |
 
-Low is 1 W, Medium half of High, and High all the radio has, as on every MIKA and KITSUNE radio. Nothing else can be chosen. Bold is
-measured on one radio with a full battery. Low and Medium are calculated from measurements.
-GMRS channels 8 to 14 (467.5625 to 467.7125 MHz) always transmit narrow and stay under half a watt, 0.29 to 0.3 W measured, as FCC
-95.1767 asks.
+All measured on one radio with v2.9. Low is meant to be 1 W, Medium half of High, and High all the radio has, as on every MIKA and KITSUNE
+radio. Nothing else can be chosen. On 70 cm, Low came out higher than that; an earlier version made 1.28 W there, with slightly more drive, so
+that reading is being checked. For 1.25 m the radio has no power stage of its own.
+
+GMRS channels 8 to 14 (467.5625 to 467.7125 MHz) always transmit narrow and have a level of their own, for the half watt that FCC 95.1767
+allows. It measured 0.29 to 0.3 W with v1.7, and hasn't been changed since.
 
 ## When it transmits
 

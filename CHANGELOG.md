@@ -12,7 +12,8 @@ Newest first. What the current version does as a whole is on the [front page](RE
 - **The list of recordings doesn't flicker any more.** While one played, the whole screen was drawn anew every second; now it is only the time
 - **Every other screen was checked for flicker** in the emulator. Lists (channels, zones, last heard, held keys), weather radio, copy frequency,
   DTMF code, channel name and a new band in the spectrum had some, and are drawn in one go now
-- Tested in an emulator, not on a real radio yet
+- Runs on a real radio: the vibration, and recordings without flicker, are confirmed there
+- Measured on one radio with this version: 12.5, 6.95 and 1.1 W on 2 m, 10.92, 6.65 and 2.95 W on 70 cm, and 0.35, 0.3 and 0.07 W on 1.25 m
 
 ## v2.8
 
