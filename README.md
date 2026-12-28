@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.4 for the Radtel RT-752
+# MIKA v2.5 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -42,25 +42,20 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - FM wide and narrow, AM on the air band, 18 to 660 and 840 to 1300 MHz receive. The radio is made for 136 to 174 and 400 to 480 MHz:
   expect weaker reception elsewhere
 - CTCSS and DCS, automatic repeater shift by the US band plan, listening on a repeater's input, last heard, DTMF codes, roger beep
+- Each channel can be set to receive only, or to receive and transmit, on the radio and in KITSUNE CPS
 - Ten zones with names. No channel has to be in one
 - Scan goes on after the signal, after 5 seconds, or stays. UP and DOWN go on in that direction, EXIT ends it where it is
 - Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels, vibration
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.4
+## New in v2.5
 
-The whole program was read line by line, for mistakes and for what is no longer needed.
-
-- **Medium is half of High**, the rule for all MIKA and KITSUNE radios: 5.75 W on 2 m instead of 4.5 W. On 70 cm it already was
-- **Monitor** opens the side that is chosen. With dual watch on, it often opened the other one
-- **Dual watch off:** the radio goes back to the chosen side. It could stay on the other one, also after PTT for side B
-- **After deleting a channel**, `#` goes to the next channel. Before, it stayed in the VFO and moved its frequency by a step. Zones had the same mistake
-- **Looking at a setting without changing it** leaves it alone. Before, MENU twice on Repeater shift removed a shift the menu doesn't have
-- **1.25 m repeaters:** the shift of 1.6 MHz is in the menu, and automatic from 223.85 MHz
-- **Recorder:** a call that is being recorded when a computer connects is kept up to its end
-- **PTT while the spectrum plays FM radio** has the transmitter's supply on from the first moment, and a DTMF code can be sent with a
-  side key that is PTT for side B
-- **Gone:** the code that took over settings from v0.1 to v0.4. Who still has one of these begins with the standard settings; the channels stay
+- **Allow**, number 15 in the menu, decides for each channel: **Receive only**, or **Receive + transmit**. It is the same setting as
+  "Allow" on the Channels page of KITSUNE CPS, and it is saved at once
+- **Standard:** channels in the US amateur bands and on GMRS transmit, all others only receive until you choose otherwise. This now also
+  goes for channels nobody has chosen for, such as those copied from Radtel's list. Before, they transmitted
+- What you have chosen before, in KITSUNE CPS or by saving a channel on the radio, stays as it is
+- The menu numbers from Zone on are one higher
 - Tried in an emulator, not on a real radio yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
@@ -71,7 +66,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
    just switched on.
-4. Choose **Install MIKA v2.4**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.5**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -80,7 +75,7 @@ overwritten, so an update can always be repeated.
 
 ## Buttons and settings
 
-These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 36 on change most of them.
+These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 37 on change most of them.
 
 | Key | Press | Hold |
 |---|---|---|
@@ -120,7 +115,8 @@ GMRS channels 8 to 14 (467.5625 to 467.7125 MHz) always transmit narrow and stay
 
 - The VFO transmits in 144-148, 222-225 and 420-450 MHz and on the 30 GMRS channels. Channels may use 136-174, 222-225 and 400-480 MHz
 - 33 cm and 23 cm only receive
-- A channel saved on the radio outside the US amateur bands and GMRS is receive only. The CPS can change that
+- Channels outside the US amateur bands and GMRS only receive, until you set **Allow** to Receive + transmit for that channel: menu 15,
+  or the Channels page of KITSUNE CPS. It works the other way too: any channel can be set to receive only
 - Never on the air band, in AM or on the US weather channels
 - If the program crashes or hangs, the transmitter goes off and the radio restarts within 2 seconds
 

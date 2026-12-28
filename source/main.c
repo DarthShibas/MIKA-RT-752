@@ -19,7 +19,7 @@ typedef struct {
 	u16 seq;
 	u8 v[26];
 	u16 ch[2];	/* channel number, 0-998: both sides use the same list */
-	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list, 5 since v1.9: the settings all radios share, 6 since v2.0: the lamp while scanning, 7 since v2.2: the startup beep */
+	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list, 5 since v1.9: the settings all radios share, 6 since v2.0: the lamp while scanning, 7 since v2.2: the startup beep, 8 since v2.5: "Allow" in the menu */
 	Chan vfo[2];
 	char dtmf[18];
 	u8 k[24];	/* what the buttons do */
@@ -63,6 +63,11 @@ static u32 bcd(const u8 *p)
 static void toBcd(u8 *p, u32 v) { for (int i = 0; i < 4; i++) { u32 d = i < 3 ? v % 100 : v; v /= 100; p[i] = d / 10 << 4 | d % 10; } }
 
 static bool tunes(u32 f) { return (f >= 1800000 && f <= 66000000) || (f >= 84000000 && f <= 130000000); }	/* the radio chip's two ranges */
+static bool ham(u32 f) { return (f >= 14400000 && f <= 14800000) || (f >= 22200000 && f <= 22500000) || (f >= 42000000 && f <= 45000000); }
+static bool gmrs(u32 f)	/* its 30 channels, not just anything between them */
+{
+	return ((f >= 46255000 && f <= 46272500) || (f >= 46755000 && f <= 46772500)) && (f - 46255000) % 1250 == 0;
+}
 static bool chRead(u32 c, Chan *k, char *nm)
 {
 	u8 b[32];
@@ -78,7 +83,8 @@ static bool chRead(u32 c, Chan *k, char *nm)
 	k->pwr = b[13] & 0x20 ? 2 : b[13] & 0x40 ? 1 : 0;
 	k->wide = b[13] >> 4 & 1;
 	k->scan = b[14] >> 3 & 1;
-	k->ro = k->am = k->zone = 0;
+	k->am = k->zone = 0;
+	k->ro = !ham(k->tx) && !gmrs(k->tx);	/* nobody has chosen yet: outside the US amateur bands and GMRS it only receives */
 	if ((b[19] & 0xF0) == 0xA0) { k->ro = b[19] & 1; k->am = b[19] >> 1 & 3; k->zone = b[17] <= NZONE ? b[17] : 0; }	/* MIKA's own byte */
 	if (k->am > 2) k->am = 0;
 	if (nm) {
@@ -229,10 +235,6 @@ static void fmStop(void);
 static bool fmPlay;	/* the FM broadcast chip is on the speaker: 0x02 low */
 static void rfPins(u16 v) { pinsNow = v; v |= motor; if (fmPlay) v &= ~2; if (v != gpioRf) { gpioRf = v; rfWrite(0x33, 0x100 | v); } }
 static bool isAm(const Chan *k) { return k->am == 2 || (!k->am && k->rx >= 10800000 && k->rx < 13700000); }
-static bool gmrs(u32 f)	/* its 30 channels, not just anything between them */
-{
-	return ((f >= 46255000 && f <= 46272500) || (f >= 46755000 && f <= 46772500)) && (f - 46255000) % 1250 == 0;
-}
 /* FCC 95.1767: the channels between the main ones are for 5 watts at 462 MHz and for half a watt, narrow, at 467 MHz */
 static bool between(u32 f) { return gmrs(f) && (f - 46255000) % 2500; }
 static u8 txPower(const Chan *k) { return !between(k->tx) ? k->pwr : k->tx > 46700000 ? 3 : k->pwr ? 1 : 0; }	/* 0 low, 1 medium, 2 high, 3 half a watt */
@@ -245,7 +247,6 @@ static u8 txDrive(const Chan *k)
 	u8 p = txPower(k), v = pwrCal[p];
 	return p > 1 || (k->tx > 17400000 && k->tx < 30000000) ? v : v * part[k->tx > 30000000][p] / 200;
 }
-static bool ham(u32 f) { return (f >= 14400000 && f <= 14800000) || (f >= 22200000 && f <= 22500000) || (f >= 42000000 && f <= 45000000); }
 
 /* Why this can't transmit, or 0. The VFO stays inside the US amateur bands and GMRS; a programmed channel may use the
  * ranges the power stages are made for. */
@@ -1339,10 +1340,10 @@ static void playTask(void)
 }
 
 /* ================= menu ================= */
-enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_ARS, M_SAVE, M_NAME, M_DEL, M_SCAN, M_CZONE, M_ZONE, M_RESUME, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
+enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_ARS, M_SAVE, M_NAME, M_DEL, M_SCAN, M_CZONE, M_ALLOW, M_ZONE, M_RESUME, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
 	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_SLAMP, M_BEEP, M_SBEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_VOX, M_HANG, M_REC, M_RECS, M_KEY, M_UPD = M_KEY + H_N, M_ABOUT, M_N };
 static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Auto shift (VFO)", "Save to channel", "Channel name",
-	"Delete channel", "In scan", "Channel's zone", "Zone", "Scan resumes", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
+	"Delete channel", "In scan", "Channel's zone", "Allow", "Zone", "Scan resumes", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
 	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Scan lamp", "Key beep", "Start: tone", "Vibrate", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob", "VOX", "VOX ends after", "Record calls", "Recordings",
 	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold #", "Hold yellow right", "Hold EXIT", "Hold yellow left",
 	"Press *", "Press yellow right", "Press #", "Press yellow left", "Update mode", "About" };
@@ -1381,6 +1382,7 @@ static s32 mMax(int i)
 	case M_BW: case M_SCAN: return 1;
 	case M_MODE: return 2;
 	case M_CZONE: return NZONE;
+	case M_ALLOW: return set.mr[set.side];
 	case M_RXT: case M_TXT: return NC + 2 * ND;
 	case M_SHIFT: return 2 * NSH - 2;
 	case M_SAVE: return NCH - 1;
@@ -1403,6 +1405,7 @@ static s32 mGet(int i)
 	case M_SLAMP: return !(SV(S_SDARK) & 1);
 	case M_SBEEP: return !(SV(S_SDARK) & 2);
 	case M_CZONE: return k->zone;
+	case M_ALLOW: return set.mr[set.side] && !k->ro;
 	case M_SHIFT: for (int j = 1; j < NSH; j++) { if (k->tx == k->rx + shifts[j]) return j * 2 - 1; if (k->tx + shifts[j] == k->rx) return j * 2; } return 0;
 	case M_SAVE: { s32 n = set.mr[set.side] ? -1 : chFree(); return n < 0 ? set.ch[set.side] : n; }	/* a VFO goes to the first free one */
 	case M_DEL: case M_UPD: case M_ABOUT: case M_NAME: case M_RECS: return 0;
@@ -1434,6 +1437,7 @@ static void mText(char *p, int i, s32 v)
 	case M_UPD: s = v ? "Yes" : "No"; break;
 	case M_THEME: s = themeNames[v]; break;
 	case M_NAME: s = set.mr[set.side] ? name[set.side] : "Only for channels"; break;
+	case M_ALLOW: s = !set.mr[set.side] ? "Only for channels" : v ? "Receive + transmit" : "Receive only"; break;
 	case M_MIC: case M_BRIGHT: p = num(p, v + 1, 1); str(p, " of 5"); return;
 	case M_VOX: if (!v) { s = "Off"; break; } p = num(p, v, 1); str(p, v == 1 ? " of 5 (loud voice)" : v == 5 ? " of 5 (quiet voice)" : " of 5"); return;
 	case M_HANG: s = hg[v]; break;
@@ -1471,6 +1475,7 @@ static void mPut(int i, s32 v)
 	case M_TXT: k->txt = toneAt(v); break;
 	case M_SCAN: k->scan = v; break;
 	case M_CZONE: k->zone = v; break;
+	case M_ALLOW: k->ro = !v; break;
 	case M_SHIFT: { u32 d = shifts[(v + 1) / 2]; k->tx = v & 1 ? k->rx + d : k->rx - d; break; }
 	case M_SAVE: {
 		Chan c = *k;
@@ -1492,6 +1497,7 @@ static void mPut(int i, s32 v)
 	if (set.mr[s]) { chWrite(set.ch[s], k, name[s]); if (set.mr[!s] && set.ch[!s] == set.ch[s]) cur[!s] = *k; } else set.vfo[s] = *k;
 	touchSet();
 	applySide();
+	if (i == M_ALLOW && v && txStop(s)) say(txStop(s));	/* the choice is kept, but the radio can't there */
 }
 static void menuBody(int x0)
 {
@@ -1678,6 +1684,7 @@ static void unify(void)
 		if (!set.v[S_BEEP]) SV(S_SDARK) |= 2;
 		setDirty = 1;
 	}
+	if (set.rev == 7) { set.rev = 8; setDirty = 1; }	/* "Allow" is in the menu: tells the CPS that the numbers behind it are one higher */
 	if (set.rev > 4) return;
 	u8 keep[] = { S_THEME, S_UD, S_KNOB, S_ZONE, S_SQL }, was[5];
 	for (int i = 0; i < 5; i++) was[i] = set.v[keep[i]];
@@ -1685,7 +1692,7 @@ static void unify(void)
 	for (int i = 0; i < 5; i++) set.v[keep[i]] = was[i];
 	memcpy(set.k, keyDef, H_N);
 	SV(S_VOX) = 0;
-	set.rev = 7;
+	set.rev = 8;
 	setDirty = 1;
 }
 static int fmFind(void) { for (int i = 0; i < NFM; i++) if (fst[i].f == set.fm) return i; return -1; }

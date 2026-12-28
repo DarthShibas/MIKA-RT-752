@@ -2,6 +2,16 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.5
+
+- **Allow**, number 15 in the menu, decides for each channel: **Receive only**, or **Receive + transmit**. It is the same setting as
+  "Allow" on the Channels page of KITSUNE CPS, and it is saved at once
+- **Standard:** channels in the US amateur bands and on GMRS transmit, all others only receive until you choose otherwise. This now also
+  goes for channels nobody has chosen for, such as those copied from Radtel's list. Before, they transmitted
+- What you have chosen before, in KITSUNE CPS or by saving a channel on the radio, stays as it is
+- The menu numbers from Zone on are one higher
+- Tried in an emulator, not on a real radio yet
+
 ## v2.4
 
 The whole program was read line by line, for mistakes and for what is no longer needed.
