@@ -1344,17 +1344,17 @@ static void playTask(void)
 
 /* ================= menu ================= */
 enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_ARS, M_SAVE, M_NAME, M_DEL, M_SCAN, M_CZONE, M_ALLOW, M_ZONE, M_RESUME, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
-	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_SLAMP, M_BEEP, M_SBEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_VOX, M_HANG, M_REC, M_RECS, M_KEY, M_UPD = M_KEY + H_N, M_ABOUT, M_N };
+	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_SLAMP, M_BEEP, M_SBEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_VOX, M_HANG, M_REC, M_RECS, M_KEY, M_ABOUT = M_KEY + H_N, M_N };
 static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Auto shift (VFO)", "Save to channel", "Channel name",
 	"Delete channel", "In scan", "Channel's zone", "Allow", "Zone", "Scan resumes", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
 	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Scan lamp", "Key beep", "Start: tone", "Vibrate", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob", "VOX", "VOX ends after", "Record calls", "Recordings",
 	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold #", "Hold yellow right", "Hold EXIT", "Hold yellow left",
-	"Press *", "Press yellow right", "Press #", "Press yellow left", "Update mode", "About" };
+	"Press *", "Press yellow right", "Press #", "Press yellow left", "About" };
 static const u8 mSet[M_N] = { [M_SQL] = S_SQL + 1, [M_STEP] = S_STEP + 1, [M_ARS] = S_ARS + 1, [M_ZONE] = S_ZONE + 1, [M_RESUME] = S_RESUME + 1, [M_DUAL] = S_DUAL + 1,
 	[M_WX] = S_WX + 1, [M_BUSY] = S_BUSY + 1, [M_TAIL] = S_TAIL + 1, [M_TOT] = S_TOT + 1, [M_MIC] = S_MIC + 1, [M_ROGER] = S_ROGER + 1, [M_THEME] = S_THEME + 1,
 	[M_BRIGHT] = S_BRIGHT + 1, [M_LIGHT] = S_LIGHT + 1, [M_DIM] = S_DIM + 1, [M_LAMP] = S_LAMP + 1, [M_SLAMP] = S_SDARK + 1, [M_BEEP] = S_BEEP + 1, [M_SBEEP] = S_SDARK + 1, [M_VIB] = S_VIB + 1, [M_MENU] = S_MENU + 1,
 	[M_SAVER] = S_SAVER + 1, [M_SHOW] = S_SHOW + 1, [M_SK1] = S_SK1 + 1, [M_SK2] = S_SK2 + 1, [M_UD] = S_UD + 1, [M_KNOB] = S_KNOB + 1, [M_VOX] = S_VOX + 1, [M_HANG] = S_HANG + 1, [M_REC] = S_REC + 1 };
-#define ISKEY(i) ((i) >= M_KEY && (i) < M_UPD)
+#define ISKEY(i) ((i) >= M_KEY && (i) < M_ABOUT)
 static bool menuOn, editing;
 static u8 mi;
 static s32 mv, mvWas, md;	/* value being changed; number being typed */
@@ -1389,7 +1389,7 @@ static s32 mMax(int i)
 	case M_RXT: case M_TXT: return NC + 2 * ND;
 	case M_SHIFT: return 2 * NSH - 2;
 	case M_SAVE: return NCH - 1;
-	case M_DEL: case M_UPD: return 1;
+	case M_DEL: return 1;
 	case M_ABOUT: case M_NAME: case M_RECS: return 0;
 	case M_SLAMP: case M_SBEEP: return 1;
 	default: return ISKEY(i) ? NACT - 1 : limits[mSet[i] - 1];
@@ -1411,7 +1411,7 @@ static s32 mGet(int i)
 	case M_ALLOW: return set.mr[set.side] && !k->ro;
 	case M_SHIFT: for (int j = 1; j < NSH; j++) { if (k->tx == k->rx + shifts[j]) return j * 2 - 1; if (k->tx + shifts[j] == k->rx) return j * 2; } return 0;
 	case M_SAVE: { s32 n = set.mr[set.side] ? -1 : chFree(); return n < 0 ? set.ch[set.side] : n; }	/* a VFO goes to the first free one */
-	case M_DEL: case M_UPD: case M_ABOUT: case M_NAME: case M_RECS: return 0;
+	case M_DEL: case M_ABOUT: case M_NAME: case M_RECS: return 0;
 	default: return ISKEY(i) ? set.k[i - M_KEY] : SV(mSet[i] - 1);
 	}
 }
@@ -1437,7 +1437,6 @@ static void mText(char *p, int i, s32 v)
 	case M_SHIFT: s = sh[v]; break;
 	case M_SAVE: { Chan t; char n[13]; n[0] = 0; if (i != mi || !editing) { str(p, "Choose a number"); return; } bool u = chRead(v, &t, n); p = num(p, v + 1, 3); *p++ = ' '; str(p, u ? n : "(empty)"); return; }
 	case M_DEL: s = v ? "Yes, delete" : "No"; break;
-	case M_UPD: s = v ? "Yes" : "No"; break;
 	case M_THEME: s = themeNames[v]; break;
 	case M_NAME: s = set.mr[set.side] ? name[set.side] : "Only for channels"; break;
 	case M_ALLOW: s = !set.mr[set.side] ? "Only for channels" : v ? "Receive + transmit" : "Receive only"; break;
@@ -1461,7 +1460,6 @@ static void mText(char *p, int i, s32 v)
 	}
 	str(p, s);
 }
-static void link(bool update);
 static void lightSet(void);
 static int wxBest(void);
 static void zoneGo(void);
@@ -1490,7 +1488,6 @@ static void mPut(int i, s32 v)
 		loadSide(0); loadSide(1); touchSet(); applySide(); say("Saved");
 		return; }
 	case M_DEL: if (v && set.mr[s]) { chErase(set.ch[s]); set.mr[s] = 0; loadSide(0); loadSide(1); touchSet(); applySide(); say("Deleted"); } return;
-	case M_UPD: if (v) link(true); return;
 	case M_ABOUT: return;
 	case M_SLAMP: SV(S_SDARK) = (SV(S_SDARK) & 2) | !v; touchSet(); return;
 	case M_SBEEP: SV(S_SDARK) = (SV(S_SDARK) & 1) | (v ? 0 : 2); touchSet(); return;
@@ -2680,7 +2677,9 @@ static void __attribute__((noreturn)) loader(void)
 	for (;;) reboot();
 }
 /* Reading and writing, in the words of the factory's loader, so that every program for this radio works with both. The lamp
- * flashes: green reading, red writing. Program memory is read here too; to write it the factory's loader takes over */
+ * flashes: green reading, red writing.  Program memory is read here too. To write it the
+ * factory's loader takes over, but only in the update mode, with PTT held while switching on. Otherwise the answer is a refusal, which
+ * KITSUNE CPS explains, and the screen says what to do */
 static u32 be32(const u8 *p) { return (u32)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 static u8 *const lb = (u8 *)bandPx, *const lInv = (u8 *)bandPx + 1100;	/* a packet; the table turned round */
 static u8 lr;
@@ -2729,6 +2728,7 @@ static void lflash(int lamp)
 	R32(PA + 0x18) = 1u << (27 - lamp);	/* the other one off */
 	R32(PA + 0x14) ^= 1u << lamp;
 }
+#define NOPTT "\x5a\x50\x54\x54\x3f\x3f"	/* not one of the loader's answers */
 static void link(bool update)
 {
 	if (txOn) txEnd();
@@ -2748,7 +2748,7 @@ static void link(bool update)
 	HI(LED_RX); HI(LED_TX);
 	if (update) LO(LED_RX);
 	u32 last = ms;
-	bool said = !update;
+	bool said = !update, told = false;
 	rxn = 0; rxp = lb; rxMax = 1100;
 	if (said) { lhead("\x5a\x33\x75\x69\xca\xbb"); }
 	for (;;) {
@@ -2779,7 +2779,20 @@ static void link(bool update)
 			lread(a, n);
 		} else if (!memcmp(lb + 1, "\x5a\x45\x88\x79\x52\x96", 6) && lok(7, 14 + n)) {
 			u8 k = kCode[lb[13 + n]];
-			if (a < 0x40000) loader();	/* the program asks again, and the loader answers */
+			if (a < 0x40000) {
+				if (update) loader();	/* the program asks again, and the loader answers */
+				lhead(NOPTT);
+				lend();
+				if (!told) {
+					told = true;
+					box(0, 40, 160, 48);
+					text(&FM, 80 - width(&FM, "TO UPDATE") / 2, 44, "TO UPDATE", th[T_ACC], th[T_ACC]);
+					t = "Hold PTT and switch on";
+					text(&FS, 80 - width(&FS, t) / 2, 72, t, th[T_INK], th[T_INK]);
+				}
+				last = ms;
+				continue;
+			}
 			for (u32 i = 0; i < n; i++) lb[13 + i] = kCode[(u8)(lb[13 + i] - kRandom[i & 255] + k)];
 			lflash(13);
 			if (!lwrite(a - 0x40000, lb + 13, n)) continue;

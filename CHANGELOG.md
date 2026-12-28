@@ -2,6 +2,15 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.6
+
+- **Firmware updates need PTT:** hold PTT and switch on, or the radio refuses. Until now a computer could also start an update while the
+  radio was switched on normally
+- When it refuses, nothing is changed. The screen says "Hold PTT and switch on", and KITSUNE CPS 2.61 explains it too
+- "Update mode" is gone from the menu, because it worked without PTT. The other menu numbers stay, only About moved up to 65
+- Reading and writing channels, and the full backup, still work with the radio switched on normally
+- Tested in an emulator, not on a real radio yet
+
 ## v2.5
 
 - **Allow**, number 15 in the menu, decides for each channel: **Receive only**, or **Receive + transmit**. It is the same setting as

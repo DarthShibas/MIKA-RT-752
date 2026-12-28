@@ -1,10 +1,11 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.5 for the Radtel RT-752
+# MIKA v2.6 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
-> **How far it is tested.** v2.5 runs on one real radio, and everything seems to work there. Receiving, transmitting on 2 m, 1.25 m and
+> **How far it is tested.** v2.5 runs on one real radio, and everything seems to work there; v2.6 changes only how an
+> update begins, and has run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
 > 70 cm, FM radio, RDS, scan and the themes were tried one by one; VOX and the recorder weren't. Every version is tested in an
 > emulator. Make the full backup first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a
 > dummy load or a good antenna.
@@ -21,7 +22,7 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 - **Copy frequency:** finds the frequency and the CTCSS or DCS tone of a radio that transmits close by
 - **Twelve color themes**, and a very dim standby screen
 - **The same buttons, settings and three powers** as every MIKA and KITSUNE radio. Every button can be changed
-- **Hold PTT and switch on** to update. The lamp shows reading, writing and scanning
+- **Hold PTT and switch on** to update, and only then. The lamp shows reading, writing and scanning
 
 ![Receiving in all twelve themes](images/themes.png)
 
@@ -49,15 +50,14 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels, vibration
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.5
+## New in v2.6
 
-- **Allow**, number 15 in the menu, decides for each channel: **Receive only**, or **Receive + transmit**. It is the same setting as
-  "Allow" on the Channels page of KITSUNE CPS, and it is saved at once
-- **Standard:** channels in the US amateur bands and on GMRS transmit, all others only receive until you choose otherwise. This now also
-  goes for channels nobody has chosen for, such as those copied from Radtel's list. Before, they transmitted
-- What you have chosen before, in KITSUNE CPS or by saving a channel on the radio, stays as it is
-- The menu numbers from Zone on are one higher
-- Tested in an emulator, and running on one real radio without problems so far
+- **Firmware updates need PTT:** hold PTT and switch on, or the radio refuses. Until now a computer could also start an update while the
+  radio was switched on normally
+- When it refuses, nothing is changed. The screen says "Hold PTT and switch on", and KITSUNE CPS 2.61 explains it too
+- "Update mode" is gone from the menu, because it worked without PTT. The other menu numbers stay, only About moved up to 65
+- Reading and writing channels, and the full backup, still work with the radio switched on normally
+- Tested in an emulator, not on a real radio yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -66,8 +66,8 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 1. Get [KITSUNE CPS](https://github.com/DarthShibas/KITSUNE-RT-4D) for the Mac and choose **Radtel RT-752**.
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
-   just switched on.
-4. Choose **Install MIKA v2.5**. The factory's loader writes it, with a dark screen.
+   just switched on. Switched on normally, MIKA refuses an update.
+4. Choose **Install MIKA v2.6**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -140,7 +140,7 @@ writing, and `sounds.py` the beeps (it also needs the firmware file of v2.1). No
 
 ```
 gcc -O2 -w -o emu752 source/emulator/emu752.c -lm
-python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.5_RT-752.bin
+python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.6_RT-752.bin
 python3 source/tools/test.py ./emu752 mcu.bin spi.bin
 python3 source/tools/cable.py ./emu752 mcu.bin spi.bin
 ```
