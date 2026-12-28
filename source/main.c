@@ -22,8 +22,9 @@ typedef struct {
 	u8 mr[2], side, fresh, wx;	/* channel mode, selected side, first start, weather channel */
 	/* What these settings know, for updates and for KITSUNE CPS: 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5 (the station list), 5 since
 	 * v1.9 (the settings all radios share), 6 since v2.0 (scan lamp), 7 since v2.2 (startup beep), 8 since v2.5 ("Allow" in the menu),
-	 * 9 since v2.7 (two zones for a channel) */
+	 * 9 since v2.7 (two zones for a channel), 10 since v2.8 (a zone for each side) */
 	u8 rev;
+	u8 zoneB;	/* the zone of side B; the one of A is S_ZONE */
 	Chan vfo[2];
 	char dtmf[18];
 	u8 k[24];	/* what the buttons do */
@@ -33,6 +34,8 @@ typedef struct {
 #define MAGIC 0x4D4B3739u	/* v0.5 and later. Older settings start over */
 static Set set;
 #define SV(i) (*((i) < S_N ? &set.v[i] : &set.k[H_N + (i) - S_N]))
+#define ZN(s) (*((s) ? &set.zoneB : &set.v[S_ZONE]))	/* the zone chosen for a side, 0: all channels */
+_Static_assert(offsetof(Set, zoneB) == 42 && offsetof(Set, vfo) == 44, "KITSUNE CPS knows these places");
 static Chan cur[2];
 static char name[2][13];
 #define SETA 0x3F0000u
@@ -42,6 +45,7 @@ static char name[2][13];
 #define CHAN 0x3E0000u
 #define ZONES 0x3E8000u
 static const char zMark[8] = "MIKA999";
+#define SMALL __attribute__((noinline, minsize))	/* menu and lists: no speed is needed there, but the program space is limited */
 static u32 chAddr(u32 n) { return CHAN + n * 32; }
 static u32 oldAddr(u32 n) { return n < 250 ? 0x8000 + n * 32 : n < 500 ? 0xA000 + (n - 250) * 32 : n < 506 ? 0x9F40 + (n - 500) * 32 : 0xBF40 + (n - 506) * 32; }
 static u32 setDirty;
@@ -155,8 +159,8 @@ static void chInit(void)
 	sfErase(ZONES);
 	sfWrite(ZONES, big.sec, 128);	/* last: after a power cut it starts over */
 }
-static bool isIn(const Chan *k, int z) { return z && ((k->zone & 15) == z || k->zone >> 4 == z); }
-static bool inZone(const Chan *k) { return !set.v[S_ZONE] || isIn(k, set.v[S_ZONE]); }
+static SMALL bool isIn(const Chan *k, int z) { return z && ((k->zone & 15) == z || k->zone >> 4 == z); }
+static SMALL bool inZone(const Chan *k, int s) { return !ZN(s) || isIn(k, ZN(s)); }	/* the one of side s */
 static char *zoneName(char *p, int z)	/* its end */
 {
 	int i = 0;
@@ -217,6 +221,7 @@ static void setLoad(void)
 	set.dtmf[16] = 0;
 	if (set.wx > 6) set.wx = 0;
 	for (int i = 0; i < S_ALL; i++) if (SV(i) > limits[i]) SV(i) = 0;
+	if (set.zoneB > NZONE) set.zoneB = 0;
 	for (int i = 0; i < H_N; i++) if (set.k[i] >= NACT || set.k[i] == 4) set.k[i] = keyDef[i];
 	for (int s = 0; s < 2; s++) {
 		set.mr[s] &= 1;
@@ -694,11 +699,6 @@ static void statusBody(int x0)
 	int end = 136 - width(&FS, b);
 	text(&FS, end, 2, b, ink, ink);
 	if (locked) text(&FS, x, 2, "LOCK", ink, ink);
-	else if (set.v[S_ZONE]) {	/* as much of its name as there is room for */
-		p = zoneName(b, set.v[S_ZONE]);
-		while (p > b && width(&FS, b) > end - x - 3) *--p = 0;
-		text(&FS, x, 2, b, th[T_ACC], th[T_ACC]);
-	}
 	u16 c = pc > 25 ? GREEN : RED;
 	fill(139, 3, 16, 8, ink);
 	box(140, 4, 14, 6);
@@ -706,12 +706,27 @@ static void statusBody(int x0)
 	fill(141, 5, 12 * pc / 100, 4, c);
 }
 static void drawStatus(void) { banded(statusBody, 0, 0, 14); }
+static void zoneLine(int s)	/* where the meter is when there is something to measure: the zone of this side */
+{
+	char b[20], *p = zoneName(b, ZN(s));
+	const Chan *k = &cur[s];
+	bool in = inZone(k, s);
+	if (ZN(s) && in && k->zone >> 4) p = str(p, " +");	/* in another one too */
+	while (width(&FS, b) > 95) *--p = 0;
+	u16 c = !in ? GRAY : s == set.side ? th[T_ACC] : mix(th[s ? T_LOW : T_UP], th[T_INK], 2, 3);
+	field(&FS, 7, CARD(s) + 43, 96, b, c, false);
+}
 static void drawMeter(int s)
 {
 	static u8 last[2] = { 255, 255 };
 	int y = CARD(s) + 45, n = 0;
 	u16 c = GREEN;
 	setBg(CARD(s), 57, s ? T_LOW : T_UP);
+	if (set.mr[s] && !((txOn || rxOpen) && act == s)) {
+		if (last[s] != 254 || redraw) { last[s] = 254; zoneLine(s); }
+		return;
+	}
+	if (last[s] == 254) box(7, CARD(s) + 43, 96, 11);
 	if (txOn && act == s) { n = micLevel > 7000 ? 28 : micLevel / 250; c = RED; }
 	else if (rxOpen && act == s) {	/* 3 dB a bar; the 14th is S9 */
 		int d = dbm(rssi) + 135;
@@ -1360,12 +1375,12 @@ static void playTask(void)
 /* ================= menu ================= */
 enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_ARS, M_SAVE, M_NAME, M_DEL, M_SCAN, M_CZONE, M_ALLOW, M_ZONE, M_RESUME, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
 	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_SLAMP, M_BEEP, M_SBEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_VOX, M_HANG, M_REC, M_RECS, M_KEY, M_ABOUT = M_KEY + H_N, M_N };
-static const char *const mName[M_N] = { "Squelch", "Step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Auto shift (VFO)", "Save to channel", "Channel name",
-	"Delete channel", "In scan", "Channel's zone", "Allow", "Zone", "Scan resumes", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "TX time limit", "Microphone", "Roger beep",
-	"Theme", "Brightness", "Light", "Standby screen", "Receive lamp", "Scan lamp", "Key beep", "Start: tone", "Vibrate", "Menu time out", "Battery saver", "Channels show", "Side key 1", "Side key 2", "Up and Down", "Knob", "VOX", "VOX ends after", "Record calls", "Recordings",
+static const char *const mName[M_N] = { "Squelch", "Frequency step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Auto shift (VFO)", "Save to channel", "Channel name",
+	"Delete channel", "In scan", "Channel's zones", "Allow", "Zone", "Scan resumes", "Dual watch", "Weather alert", "Busy lock", "Quiet tail", "Time limit", "Microphone", "Roger beep",
+	"Color theme", "Brightness", "Light goes off", "Standby screen", "Receive lamp", "Scan lamp", "Key beep", "Startup beep", "Vibrate on signal", "Menu closes", "Battery saver", "Channels show", "Press side key 1", "Press side key 2", "Round pad", "Knob", "VOX", "VOX ends after", "Record calls", "Recordings",
 	"Hold 0", "Hold 1", "Hold 2", "Hold 3", "Hold 4", "Hold 5", "Hold 6", "Hold 7", "Hold 8", "Hold 9", "Hold side key 1", "Hold side key 2", "Hold #", "Hold yellow right", "Hold EXIT", "Hold yellow left",
 	"Press *", "Press yellow right", "Press #", "Press yellow left", "About" };
-static const u8 mSet[M_N] = { [M_SQL] = S_SQL + 1, [M_STEP] = S_STEP + 1, [M_ARS] = S_ARS + 1, [M_ZONE] = S_ZONE + 1, [M_RESUME] = S_RESUME + 1, [M_DUAL] = S_DUAL + 1,
+static const u8 mSet[M_N] = { [M_SQL] = S_SQL + 1, [M_STEP] = S_STEP + 1, [M_ARS] = S_ARS + 1, [M_RESUME] = S_RESUME + 1, [M_DUAL] = S_DUAL + 1,
 	[M_WX] = S_WX + 1, [M_BUSY] = S_BUSY + 1, [M_TAIL] = S_TAIL + 1, [M_TOT] = S_TOT + 1, [M_MIC] = S_MIC + 1, [M_ROGER] = S_ROGER + 1, [M_THEME] = S_THEME + 1,
 	[M_BRIGHT] = S_BRIGHT + 1, [M_LIGHT] = S_LIGHT + 1, [M_DIM] = S_DIM + 1, [M_LAMP] = S_LAMP + 1, [M_SLAMP] = S_SDARK + 1, [M_BEEP] = S_BEEP + 1, [M_SBEEP] = S_SDARK + 1, [M_VIB] = S_VIB + 1, [M_MENU] = S_MENU + 1,
 	[M_SAVER] = S_SAVER + 1, [M_SHOW] = S_SHOW + 1, [M_SK1] = S_SK1 + 1, [M_SK2] = S_SK2 + 1, [M_UD] = S_UD + 1, [M_KNOB] = S_KNOB + 1, [M_VOX] = S_VOX + 1, [M_HANG] = S_HANG + 1, [M_REC] = S_REC + 1 };
@@ -1393,14 +1408,15 @@ static s32 toneIdx(u16 t) { for (s32 i = 0; i <= NC + 2 * ND; i++) if (toneAt(i)
 static const u32 shifts[] = { 0, 60000, 500000, 160000 };	/* 0.6, 5 and 1.6 MHz */
 #define NSH (int)(sizeof shifts / sizeof shifts[0])
 
-static s32 mMax(int i)
+static SMALL s32 mMax(int i)
 {
 	switch (i) {
 	case M_PWR: return 2;
 	case M_BW: case M_SCAN: return 1;
 	case M_MODE: return 2;
-	case M_CZONE: return NZONE;
-	case M_ALLOW: return set.mr[set.side];
+	case M_CZONE: return NZONE - 1;
+	case M_ZONE: return NZONE;
+	case M_ALLOW: return 1;
 	case M_RXT: case M_TXT: return NC + 2 * ND;
 	case M_SHIFT: return 2 * NSH - 2;
 	case M_SAVE: return NCH - 1;
@@ -1410,7 +1426,7 @@ static s32 mMax(int i)
 	default: return ISKEY(i) ? NACT - 1 : limits[mSet[i] - 1];
 	}
 }
-static s32 mGet(int i)
+static SMALL s32 mGet(int i)
 {
 	const Chan *k = &cur[set.side];
 	switch (i) {
@@ -1422,8 +1438,9 @@ static s32 mGet(int i)
 	case M_SCAN: return k->scan;
 	case M_SLAMP: return !(SV(S_SDARK) & 1);
 	case M_SBEEP: return !(SV(S_SDARK) & 2);
-	case M_CZONE: return 0;	/* what is chosen there is added or taken out */
-	case M_ALLOW: return set.mr[set.side] && !k->ro;
+	case M_CZONE: return k->zone ? (k->zone & 15) - 1 : 0;	/* where its list starts: what is chosen there is added or taken out */
+	case M_ZONE: return ZN(set.side);
+	case M_ALLOW: return !k->ro;
 	case M_SHIFT: for (int j = 1; j < NSH; j++) { if (k->tx == k->rx + shifts[j]) return j * 2 - 1; if (k->tx + shifts[j] == k->rx) return j * 2; } return 0;
 	case M_SAVE: { s32 n = set.mr[set.side] ? -1 : chFree(); return n < 0 ? set.ch[set.side] : n; }	/* a VFO goes to the first free one */
 	case M_DEL: case M_ABOUT: case M_NAME: case M_RECS: return 0;
@@ -1432,12 +1449,12 @@ static s32 mGet(int i)
 }
 static const char *const keyActs[] = { "Nothing", "Monitor", "Scan", "Spectrum", "PTT on side B", "Power", "Switch A/B", "Next theme", "Night Red",
 	"Channel list", "Copy frequency", "Last heard", "Weather", "Listen on input", "DTMF code", "Lock keys", "Channels / VFO", "Key list", "Squelch", "Zones", "FM broadcast", "Recordings", "VOX on/off", "Record on/off" };
-static void mText(char *p, int i, s32 v)
+static SMALL void mText(char *p, int i, s32 v)
 {
-	static const char *const light[] = { "Always", "5 s", "10 s", "20 s", "30 s", "60 s", "Off" };
+	static const char *const light[] = { "Always on", "After 5 s", "After 10 s", "After 20 s", "After 30 s", "After 60 s", "Always off" };
 	static const char *const tot[] = { "Off", "30 s", "1 min", "2 min", "3 min", "4 min", "5 min" };
 	static const char *const sh[] = { "None", "+0.6 MHz", "-0.6 MHz", "+5 MHz", "-5 MHz", "+1.6 MHz", "-1.6 MHz" };
-	static const char *const mt[] = { "Never", "10 s", "20 s", "30 s", "60 s" };
+	static const char *const mt[] = { "Never", "After 10 s", "After 20 s", "After 30 s", "After 60 s" };
 	static const char *const hg[] = { "1 s", "0.5 s", "1.5 s", "2 s", "3 s" };
 	static const char *const dm[] = { "Black", "Very dim", "Dim", "Less dim" };
 	const char *s = 0;
@@ -1448,13 +1465,13 @@ static void mText(char *p, int i, s32 v)
 	case M_PWR: s = v == 2 ? "High" : v ? "Medium" : "Low"; break;
 	case M_BW: s = v ? "Wide" : "Narrow"; break;
 	case M_MODE: s = v == 2 ? "AM" : v ? "FM" : "Automatic"; break;
-	case M_RXT: case M_TXT: toneStr(p, toneAt(v)); return;
+	case M_RXT: case M_TXT: toneStr(p, toneAt(v)); if (v && v <= NC) { while (*p) p++; str(p, " Hz"); } return;
 	case M_SHIFT: s = sh[v]; break;
 	case M_SAVE: { Chan t; char n[13]; n[0] = 0; if (i != mi || !editing) { str(p, "Choose a number"); return; } bool u = chRead(v, &t, n); p = num(p, v + 1, 3); *p++ = ' '; str(p, u ? n : "(empty)"); return; }
 	case M_DEL: s = v ? "Yes, delete" : "No"; break;
 	case M_THEME: s = themeNames[v]; break;
-	case M_NAME: s = set.mr[set.side] ? name[set.side] : "Only for channels"; break;
-	case M_ALLOW: s = !set.mr[set.side] ? "Only for channels" : v ? "Receive + transmit" : "Receive only"; break;
+	case M_NAME: s = name[set.side][0] ? name[set.side] : "None"; break;
+	case M_ALLOW: s = v ? "Receive + transmit" : "Receive only"; break;
 	case M_MIC: case M_BRIGHT: p = num(p, v + 1, 1); str(p, " of 5"); return;
 	case M_VOX: if (!v) { s = "Off"; break; } p = num(p, v, 1); str(p, v == 1 ? " of 5 (loud voice)" : v == 5 ? " of 5 (quiet voice)" : " of 5"); return;
 	case M_HANG: s = hg[v]; break;
@@ -1469,8 +1486,7 @@ static void mText(char *p, int i, s32 v)
 	case M_CZONE: {
 		const Chan *k = &cur[set.side];
 		if (i == mi && editing) {
-			if (!v) { s = "No change"; break; }
-			str(zoneName(p, v), isIn(k, v) ? ": take out" : ": put in");
+			zoneName(p, v + 1);
 			return;
 		}
 		if (!k->zone) { s = "None"; break; }
@@ -1478,7 +1494,6 @@ static void mText(char *p, int i, s32 v)
 		if (k->zone >> 4) zoneName(str(p, " + "), k->zone >> 4);
 		return; }
 	case M_RESUME: s = v == 2 ? "Stays on a signal" : v ? "After 5 s" : "After the signal"; break;
-	case M_VIB: s = v ? "When a signal comes" : "Off"; break;
 	case M_UD: s = v ? "Swapped" : "Normal"; break;
 	case M_KNOB: s = v ? "Reversed" : "Normal"; break;
 	case M_ABOUT: s = "MIKA v" VERSION; break;
@@ -1488,9 +1503,12 @@ static void mText(char *p, int i, s32 v)
 }
 static void lightSet(void);
 static int wxBest(void);
-static void zoneGo(void);
+static void zoneSet(int z);
+static void zoneCount(void);
+static u16 zCount[NZONE + 1];	/* channels in each zone, 0: all of them */
+static void openPage(int p);
 static void applySide(void) { rfRx(set.side); redraw = true; }
-static void mPut(int i, s32 v)
+static SMALL void mPut(int i, s32 v)
 {
 	int s = set.side;
 	Chan *k = &cur[s];
@@ -1518,10 +1536,11 @@ static void mPut(int i, s32 v)
 		loadSide(0); loadSide(1); touchSet(); applySide(); say("Saved");
 		return; }
 	case M_DEL: if (v && set.mr[s]) { chErase(set.ch[s]); set.mr[s] = 0; loadSide(0); loadSide(1); touchSet(); applySide(); say("Deleted"); } return;
+	case M_ZONE: zoneSet(v); return;
 	case M_ABOUT: return;
 	case M_SLAMP: SV(S_SDARK) = (SV(S_SDARK) & 2) | !v; touchSet(); return;
 	case M_SBEEP: SV(S_SDARK) = (SV(S_SDARK) & 1) | (v ? 0 : 2); touchSet(); return;
-	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } SV(mSet[i] - 1) = v; touchSet(); theme(); if (i == M_REC && !v) recStop(); if (i == M_VOX) applySide(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_ZONE) zoneGo(); if (i == M_MIC) rfMic(); if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
+	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } SV(mSet[i] - 1) = v; touchSet(); theme(); if (i == M_REC && !v) recStop(); if (i == M_VOX) applySide(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_MIC) rfMic(); if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
 	}
 	reverse = false;
 	if (set.mr[s]) { chWrite(set.ch[s], k, name[s]); if (set.mr[!s] && set.ch[!s] == set.ch[s]) cur[!s] = *k; } else set.vfo[s] = *k;
@@ -1529,49 +1548,198 @@ static void mPut(int i, s32 v)
 	applySide();
 	if (i == M_ALLOW && v && txStop(s)) say(txStop(s));	/* the choice is kept, but the radio can't there */
 }
-static void menuBody(int x0)
+static SMALL void head(const char *l, const char *r)
 {
-	(void)x0;
-	char b[32], *p;
 	setBg(0, 14, T_ST);
 	box(0, 0, 160, 14);
-	text(&FS, 4, 2, "MENU", th[T_ACC], th[T_ACC]);
-	p = num(b, mi + 1, 1); *p++ = '/'; num(p, M_N, 1);
-	text(&FS, 156 - width(&FS, b), 2, b, th[T_INK], th[T_INK]);
-	int first = mi < 2 ? 0 : mi > M_N - 3 ? M_N - 4 : mi - 1;
-	for (int r = 0; r < 4; r++) {
-		int i = first + r, y = 14 + r * 28, h = r < 3 ? 28 : 30;
-		if (i == mi) setBg(y, h, T_SEL); else { setBg(14, 114, T_UP); bg.lo = th[T_LOW]; }
-		box(0, y, 160, h);
-		text(&FM, 8, y, mName[i], i == mi ? th[T_INK] : th[T_NAME], i == mi ? th[T_INK] : th[T_NAME]);
-		mText(b, i, i == mi && editing ? mv : mGet(i));
-		u16 c = i == mi && editing ? th[T_DIG + 1] : mix(bgAt(y + 20), th[T_INK], 3, 4);
-		int x = 16;
-		if (i == mi && editing) x = text(&FS, 8, y + 15, "> ", c, c);
-		text(&FS, x, y + 15, b, c, c);
+	text(&FS, 4, 2, l, th[T_ACC], th[T_ACC]);
+	text(&FS, 156 - width(&FS, r), 2, r, th[T_INK], th[T_INK]);
+}
+static SMALL void pageBg(void) { setBg(14, 114, T_UP); bg.lo = th[T_LOW]; }
+static SMALL void foot(const char *s) { pageBg(); box(0, 114, 160, 14); text(&FS, 80 - width(&FS, s) / 2, 115, s, th[T_NAME], th[T_NAME]); }
+/* A line of a list in the larger letters, 16 high. mark: 0 none, 1 a place for it, 2 this is the one that is set */
+static SMALL void line(int y, bool sel, const char *l, const char *r, int mark)
+{
+	int x = 8;
+	if (sel) setBg(y, 16, T_SEL); else pageBg();
+	box(0, y, 160, 16);
+	if (sel) fill(0, y, 3, 16, th[T_ACC]);
+	u16 c = sel ? th[T_INK] : th[T_NAME];
+	if (mark) { if (mark == 2) fill(8, y + 5, 6, 6, sel ? th[T_INK] : th[T_ACC]); x = 19; }
+	if (x + width(&FM, l) > 158) x = text(&FS, x, y + 2, l, c, c); else x = text(&FM, x, y, l, c, c);
+	int w = width(&FS, r);
+	if (x + 5 + w > 155) return;	/* no room: it is there when the line is chosen */
+	c = sel ? c : mix(bgAt(y + 8), th[T_INK], 3, 4);
+	text(&FS, 155 - w, y + 3, r, c, c);
+}
+
+/* ================= menu ================= */
+/* Groups, the settings of a group, the choices for a setting. The numbers are the same as before there were groups: typing one goes to that setting */
+enum { G_CH, G_RX, G_TX, G_SND, G_SCR, G_KEY, G_ABOUT, G_N };
+static const char *const gName[G_N] = { "Channel", "Receiving", "Transmitting", "Sounds", "Screen", "Buttons", "About" };
+#define HK(h) (M_KEY + (h))
+static const u8 mOrd[] = { M_PWR, M_RXT, M_TXT, M_SHIFT, M_BW, M_MODE, M_ALLOW, M_SCAN, M_CZONE, M_NAME, M_SAVE, M_DEL,
+	M_ZONE, M_SQL, M_STEP, M_RESUME, M_DUAL, M_WX, M_REC, M_RECS,
+	M_TOT, M_VOX, M_HANG, M_MIC, M_BUSY, M_TAIL, M_ROGER, M_ARS,
+	M_SBEEP, M_BEEP,
+	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_SHOW, M_MENU, M_LAMP, M_SLAMP, M_VIB, M_SAVER,
+	M_SK1, HK(H_S1), M_SK2, HK(H_S2), HK(H_PL), HK(H_L), HK(H_PR), HK(H_R), HK(H_PSTAR), HK(H_PHASH), HK(H_HASH), HK(H_MODE),
+	HK(0), HK(1), HK(2), HK(3), HK(4), HK(5), HK(6), HK(7), HK(8), HK(9), M_UD, M_KNOB,
+	M_ABOUT };
+static const u8 gAt[G_N + 1] = { 0, 12, 20, 28, 30, 40, 64, 65 };
+_Static_assert(sizeof mOrd == M_N && M_N == 65, "every setting once");
+static u8 mg;
+static bool mIn;	/* the settings of group mg are shown */
+static SMALL int mPos(void) { int p = 0; while (mOrd[p] != mi) p++; return p; }
+static void mGo(int i) { mi = i; mIn = true; for (mg = 0; mPos() >= gAt[mg + 1]; mg++) ; }
+static bool chOnly(int i) { return !set.mr[set.side] && (i == M_NAME || i == M_DEL || i == M_SCAN || i == M_CZONE || i == M_ALLOW); }
+static SMALL bool mOnOff(int i) { char b[32]; if (mMax(i) != 1) return false; mText(b, i, 1); return b[0] == 'O' && b[1] == 'n' && !b[2]; }
+static const char *mLabel(int i) { return i == M_ZONE ? set.side ? "Zone B" : "Zone A" : mName[i]; }
+static void sideName(char *p, bool all)	/* A 001 REPEATER 1 */
+{
+	int s = set.side;
+	*p++ = s ? 'B' : 'A'; *p++ = ' ';
+	if (!set.mr[s]) { str(p, "VFO"); return; }
+	p = num(p, set.ch[s] + 1, 3);
+	if (all) { *p++ = ' '; str(p, name[s]); }
+}
+/* The choices, as lines of the list: all but one for the buttons, since PTT on side B can't be on a held key */
+#define GAP(i) (ISKEY(i) ? 4 : 0x7FFF)
+#define LINES(i) (mMax(i) + !ISKEY(i))
+static SMALL void menuBody(int x0)
+{
+	(void)x0;
+	char b[32], c[24];
+	pageBg();
+	box(0, 14, 160, 2);
+	if (!mIn) {
+		head("MENU", "");
+		for (int i = 0; i < G_N; i++) {
+			c[0] = 0;
+			if (i == G_CH) sideName(c, false); else if (i == G_ABOUT) str(c, "v" VERSION);
+			line(15 + i * 16, i == mg, gName[i], c, 0);
+		}
+		pageBg(); box(0, 127, 160, 1);
+		return;
+	}
+	num(str(c, "Menu "), mi + 1, 1);
+	int y = 16;
+	if (editing) {
+		head(mLabel(mi), c);
+		int gap = GAP(mi), n = LINES(mi), at = mv - (mv > gap), top = at < 3 || n < 7 ? 0 : at > n - 4 ? n - 6 : at - 2;
+		for (int r = top; r < top + 6 && r < n; r++, y += 16) {
+			int v = r + (r >= gap);
+			bool on = mi == M_CZONE ? isIn(&cur[set.side], v + 1) : v == mvWas && mi != M_SAVE && mi != M_DEL;
+			mText(b, mi, v);
+			c[0] = 0;
+			if (mi == M_ZONE) num(c, zCount[v], 1);
+			line(y, v == mv, b, c, on ? 2 : 1);
+		}
+		pageBg(); box(0, y, 160, 114 - y);
+		foot(mi == M_CZONE ? "MENU in/out   EXIT done" : mi == M_SAVE ? "0-9 number   MENU save" : mi == M_RXT || mi == M_TXT ? "0-9 type it   MENU choose" : "MENU choose   EXIT cancel");
+		return;
+	}
+	if (mg == G_CH) sideName(b, true); else str(b, gName[mg]);
+	head(b, c);
+	int a = gAt[mg], n = gAt[mg + 1] - a, at = mPos() - a, top = at < 3 || n < 6 ? 0 : at > n - 3 ? n - 5 : at - 2;
+	for (int r = top; r < top + 5 && r < n; r++) {
+		int i = mOrd[a + r];
+		if (chOnly(i)) str(b, "Only for channels"); else mText(b, i, mGet(i));
+		if (r != at) { line(y, false, mLabel(i), b, 0); y += 16; continue; }
+		setBg(y, 34, T_SEL);
+		box(0, y, 160, 34);
+		fill(0, y, 3, 34, th[T_ACC]);
+		text(&FM, 8, y + 1, mLabel(i), th[T_INK], th[T_INK]);
+		const Font *f = width(&FM, b) > 140 ? &FS : &FM;
+		text(f, 16, y + (f == &FM ? 17 : 19), b, th[T_DIG + 1], th[T_DIG + 1]);
+		y += 34;
+	}
+	pageBg(); box(0, y, 160, 114 - y);
+	foot(mi == M_ABOUT ? "EXIT back" : mi == M_NAME || mi == M_RECS ? "MENU open   EXIT back" : mOnOff(mi) ? "MENU on/off   EXIT back" : "MENU change   EXIT back");
+}
+static void menuAll(int x) { menuBody(x); if (note) drawNote(); }
+static void drawMenu(void) { banded(menuAll, 0, 0, 128); redraw = false; }
+static void mShow(void)	/* the theme and the brightness are shown while choosing */
+{
+	if (mi == M_THEME) { set.v[S_THEME] = mv; theme(); }
+	if (mi == M_BRIGHT) { set.v[S_BRIGHT] = mv; lightSet(); }
+}
+static int toneTyped(const char *t, int n)	/* the first tone that starts with these digits: 885 is 88.5, 023 is D023N. 0: none */
+{
+	char b[8];
+	for (int v = 1; v <= NC + 2 * ND; v++) {
+		int j = 0;
+		toneStr(b, toneAt(v));
+		for (const char *p = b; *p && j < n; p++) { if (*p == 'D' || *p == '.') continue; if (*p != t[j]) break; j++; }
+		if (j == n) return v;
+	}
+	return 0;
+}
+static SMALL void mPick(int k)	/* a key while the choices are shown */
+{
+	static char t[4];
+	static u32 at;
+	int gap = GAP(mi), n = LINES(mi), q = mv - (mv > gap);
+	if (k == KUP || k == KDOWN || k == KX || k == KAB) {
+		if (k == KUP || k == KDOWN) q = (q + (k == KUP ? n - 1 : 1)) % n;
+		else { q += k == KX ? -6 : 6; if (q < 0) q = 0; if (q >= n) q = n - 1; }
+		mv = q + (q >= gap);
+		mdN = 0;
+		mShow();
+	} else if (k <= K9) {
+		if (ms - at > 2000) mdN = 0;
+		at = ms;
+		if (mi == M_SAVE) { md = mdN ? md * 10 + k : k; mdN = (mdN + 1) % 3; if (md >= 1 && md <= NCH) mv = md - 1; }
+		else if (mi == M_RXT || mi == M_TXT) {
+			if (mdN > 3) mdN = 0;
+			t[mdN++] = '0' + k;
+			if (!(q = toneTyped(t, mdN))) { t[0] = '0' + k; mdN = 1; q = toneTyped(t, 1); }
+			if (q) mv = q;
+		} else if (mi == M_SQL) mv = k;
+	} else if (k == KEXIT) { editing = false; mv = mvWas; mShow(); }
+	else if (k == KMENU) {
+		if (mi == M_CZONE) { mPut(mi, mv + 1); return; }	/* the next one can follow */
+		if (mi == M_ZONE && mv && !zCount[mv]) { say("Zone is empty"); return; }
+		editing = false;
+		if (mi == M_SAVE || (mi == M_DEL && mv)) menuOn = false;
+		if (mv != mvWas || mi == M_SAVE) mPut(mi, mv);
 	}
 }
-static void drawMenu(void) { banded(menuBody, 0, 0, 128); redraw = false; }
-static void menuKey(int k)
+static SMALL void menuKey(int k)
 {
-	int d = k == KUP ? 1 : k == KDOWN ? -1 : 0;
-	if (editing) {
-		s32 m = mMax(mi) + 1;
-		if (d) { mv = (mv + d + m) % m; if (ISKEY(mi) && mv == 4) mv += d; mdN = 0; if (mi == M_THEME) { set.v[S_THEME] = mv; theme(); } if (mi == M_BRIGHT) { set.v[S_BRIGHT] = mv; lightSet(); } }
-		else if (k <= K9 && mi == M_SAVE) { md = mdN ? md * 10 + k : k; mdN = (mdN + 1) % 3; if (md >= 1 && md <= NCH) mv = md - 1; }
-		else if (k == KMENU) { editing = false; menuOn = mi != M_SAVE && mi != M_DEL; if (mv != mvWas || mi == M_SAVE) mPut(mi, mv); if (setDirty) setSave(); }
-		else if (k == KEXIT) { editing = false; if (mi == M_THEME || mi == M_BRIGHT) { set.v[mSet[mi] - 1] = mvWas; theme(); lightSet(); } }
-		else return;
-	} else {
-		if (d) mi = (mi + M_N - d) % M_N;
-		else if (k == KMENU && mi == M_RECS) { menuOn = false; openPage(P_REC); }
-		else if (k == KMENU && mi == M_NAME) { if (set.mr[set.side]) { menuOn = false; openPage(P_NAME); } }
-		else if (k == KMENU) { if (setDirty) setSave(); editing = true; mdN = 0; mv = mvWas = mGet(mi); }
-		else if (k == KEXIT) { menuOn = false; }
-		else if (k <= K9) { static int l; l = l * 10 + k; if (l > M_N) l = k; if (l) mi = l - 1; }
-		else return;
-	}
+	static int l;
+	static u32 at;
 	redraw = true;
+	if (editing) mPick(k);
+	else if (k <= K9) {	/* the number of a setting */
+		if (ms - at > 2000) l = 0;
+		at = ms;
+		l = l * 10 + k;
+		if (l > M_N) l = k;
+		if (l) mGo(l - 1);
+	} else if (!mIn) {
+		if (k == KUP || k == KDOWN) mg = (mg + (k == KUP ? G_N - 1 : 1)) % G_N;
+		else if (k == KMENU) { int p = mPos(); mIn = true; if (p < gAt[mg] || p >= gAt[mg + 1]) mi = mOrd[gAt[mg]]; }
+		else if (k == KAB) { set.side ^= 1; touchSet(); applySide(); }
+		else if (k == KEXIT) menuOn = false;
+	} else {
+		int a = gAt[mg], n = gAt[mg + 1] - a, q = mPos() - a;
+		if (k == KUP || k == KDOWN) mi = mOrd[a + (q + (k == KUP ? n - 1 : 1)) % n];
+		else if (k == KX || k == KAB) { q += k == KX ? -5 : 5; mi = mOrd[a + (q < 0 ? 0 : q >= n ? n - 1 : q)]; }
+		else if (k == KEXIT) mIn = false;
+		else if (k != KMENU || mi == M_ABOUT) return;
+		else if (chOnly(mi)) say("Only for channels");
+		else if (mi == M_RECS || mi == M_NAME) { menuOn = false; openPage(mi == M_RECS ? P_REC : P_NAME); }
+		else if (mOnOff(mi)) mPut(mi, !mGet(mi));
+		else {
+			if (setDirty) setSave();
+			if (mi == M_ZONE) zoneCount();
+			editing = true;
+			mdN = 0;
+			mv = mvWas = mGet(mi);
+		}
+	}
+	if (setDirty && !editing) setSave();	/* so it is kept when the radio is switched off now */
 }
 
 /* ================= pages: lists and tools ================= */
@@ -1587,16 +1755,6 @@ static char nm[13];
 static u8 nmAt, nmKey, nmN;
 static u32 nmMs;
 
-static void head(const char *l, const char *r)
-{
-	setBg(0, 14, T_ST);
-	box(0, 0, 160, 14);
-	text(&FS, 4, 2, l, th[T_ACC], th[T_ACC]);
-	text(&FS, 156 - width(&FS, r), 2, r, th[T_INK], th[T_INK]);
-}
-static void pageBg(void) { setBg(14, 114, T_UP); bg.lo = th[T_LOW]; }
-static void foot(const char *s) { pageBg(); box(0, 114, 160, 14); text(&FS, 80 - width(&FS, s) / 2, 115, s, th[T_NAME], th[T_NAME]); }
-static u16 zCount[NZONE + 1];	/* channels in each zone, 0: all of them */
 static void zoneCount(void)
 {
 	Chan k;
@@ -1604,7 +1762,6 @@ static void zoneCount(void)
 	for (int n = 0; n < NCH; n++) { if (chRead(n, &k, 0)) { zCount[0]++; if (k.zone) zCount[k.zone & 15]++; if (k.zone >> 4) zCount[k.zone >> 4]++; } feed(); }
 }
 static int zoneStep(int z, int d) { do z = (z + d + NZONE + 1) % (NZONE + 1); while (z && !zCount[z]); return z; }
-static void zoneSet(int z);
 static void row(int i, bool sel, const char *l, const char *r)	/* seven lines of 14 */
 {
 	int y = 16 + i * 14;
@@ -1638,7 +1795,7 @@ static const char *const hName[] = { "Side 1", "Side 2", "#", "Yellow right", "E
 static s32 listStep(s32 n, int d)	/* the next used channel, or -1 */
 {
 	Chan k;
-	for (n += d; n >= 0 && n < NCH; n += d) { if (chRead(n, &k, 0) && inZone(&k)) return n; feed(); }
+	for (n += d; n >= 0 && n < NCH; n += d) { if (chRead(n, &k, 0) && inZone(&k, set.side)) return n; feed(); }
 	return -1;
 }
 
@@ -1716,6 +1873,8 @@ static void unify(void)
 	}
 	if (set.rev == 7) { set.rev = 8; setDirty = 1; }	/* "Allow" is in the menu: tells the CPS that the numbers behind it are one higher */
 	if (set.rev == 8) { set.rev = 9; setDirty = 1; }	/* a channel can be in two zones: tells the CPS */
+	if (set.rev < 10) set.zoneB = set.v[S_ZONE];	/* up to v2.7 there was one zone for both sides */
+	if (set.rev == 9) { set.rev = 10; setDirty = 1; }
 	if (set.rev > 4) return;
 	u8 keep[] = { S_THEME, S_UD, S_KNOB, S_ZONE, S_SQL }, was[5];
 	for (int i = 0; i < 5; i++) was[i] = set.v[keep[i]];
@@ -1723,7 +1882,7 @@ static void unify(void)
 	for (int i = 0; i < 5; i++) set.v[keep[i]] = was[i];
 	memcpy(set.k, keyDef, H_N);
 	SV(S_VOX) = 0;
-	set.rev = 9;
+	set.rev = 10;
 	setDirty = 1;
 }
 static int fmFind(void) { for (int i = 0; i < NFM; i++) if (fst[i].f == set.fm) return i; return -1; }
@@ -2052,8 +2211,8 @@ static void drawPage(void)
 		p = num(b, li + 1, 1); *p++ = '/'; num(p, NCH, 1);
 		if (typedN) { for (int i = 0; i < typedN; i++) b[i] = typed[i]; b[typedN] = '_'; b[typedN + 1] = 0; }
 		char zn[13];
-		zoneName(zn, set.v[S_ZONE]);
-		head(set.v[S_ZONE] ? zn : "CHANNELS", b);
+		zoneName(zn, ZN(set.side));
+		head(ZN(set.side) ? zn : "CHANNELS", b);
 		for (int i = 0; i < 7; i++) {
 			if (top < 0 || !chRead(top, &k, c + 8)) { pageBg(); box(0, 16 + i * 14, 160, 14); top = -1; continue; }
 			p = num(b, top + 1, 3); *p++ = k.scan ? ' ' : '-'; str(p, c + 8);
@@ -2081,17 +2240,17 @@ static void drawPage(void)
 	case P_ZONE: {	/* all channels first, then the zones that have some */
 		u8 z[NZONE + 1], n = 0, at = 0;
 		for (int i = 0; i <= NZONE; i++) if (!i || zCount[i]) { if (i == li) at = n; z[n++] = i; }
-		head("ZONES", "");
+		head(set.side ? "ZONE B" : "ZONE A", "");
 		pageBg(); box(0, 14, 160, 2);
-		int top = at < 4 || n < 8 ? 0 : at > n - 4 ? n - 7 : at - 3;
-		for (int i = 0; i < 7; i++) {
-			if (top + i >= n) { pageBg(); box(0, 16 + i * 14, 160, 14); if (n == 1 && i == 2) text(&FS, 7, 44, "Make zones in the CPS", th[T_NAME], th[T_NAME]); continue; }
+		int top = at < 3 || n < 7 ? 0 : at > n - 4 ? n - 6 : at - 2;
+		for (int i = 0; i < 6; i++) {
+			if (top + i >= n) { pageBg(); box(0, 16 + i * 16, 160, 16); if (n == 1 && i == 2) text(&FS, 7, 50, "Make zones in the CPS", th[T_NAME], th[T_NAME]); continue; }
 			int q = z[top + i];
 			zoneName(b, q);
-			p = num(c, zCount[q], 1);
-			if (q == set.v[S_ZONE]) str(p, " *");
-			row(i, q == li, b, c);
+			num(c, zCount[q], 1);
+			line(16 + i * 16, q == li, b, c, q == ZN(set.side) ? 2 : 1);
 		}
+		pageBg(); box(0, 112, 160, 2);
 		foot("MENU choose   EXIT back");
 		break; }
 	case P_REC: {	/* the newest first */
@@ -2256,7 +2415,7 @@ static void goChannel(int n)
 	loadSide(s); touchSet(); applySide();
 }
 static void actKey(int a);
-static void openPage(int p)
+static SMALL void openPage(int p)
 {
 	int s = set.side;
 	leavePage(true);
@@ -2264,12 +2423,12 @@ static void openPage(int p)
 	typedN = 0;
 	li = 0;
 	page = p;
-	if (p == P_ZONE) { zoneCount(); li = set.v[S_ZONE]; if (li && !zCount[li]) li = 0; }
+	if (p == P_ZONE) { zoneCount(); li = ZN(s); if (li && !zCount[li]) li = 0; }
 	if (p == P_LIST) {
 		Chan k;
 		li = set.ch[s];
 		if (!chRead(li, &k, 0)) { s32 q = listStep(li, 1); if (q < 0) q = listStep(li, -1); if (q < 0) { page = 0; say("No channels"); return; } li = q; }
-		if (chRead(li, &k, 0) && !inZone(&k)) { s32 q = listStep(-1, 1); if (q < 0) { page = 0; say("Zone is empty"); return; } li = q; }
+		if (chRead(li, &k, 0) && !inZone(&k, s)) { s32 q = listStep(-1, 1); if (q < 0) { page = 0; say("Zone is empty"); return; } li = q; }
 	} else if (p == P_WX) {
 		say("Looking...");
 		drawNote();
@@ -2314,7 +2473,7 @@ static void nameKey(int k)
 	nmKey = KNONE;
 }
 static void fmDraw(int x) { (void)x; drawPage(); }
-static void pageKey(int k)
+static SMALL void pageKey(int k)
 {
 	int s = set.side, d = k == KUP ? 1 : k == KDOWN ? -1 : 0;
 	redraw = true;
@@ -2328,7 +2487,7 @@ static void pageKey(int k)
 		return;
 	}
 	if (k == KEXIT || k == KS1 || k == KS2) { leavePage(true); return; }
-	if (k == KAB && !TUNED(page) && page != P_FM) { set.side ^= 1; touchSet(); applySide(); if (page == P_DTMF) return; leavePage(true); return; }
+	if (k == KAB && !TUNED(page) && page != P_FM) { set.side ^= 1; touchSet(); applySide(); if (page == P_DTMF) return; if (page == P_ZONE) { li = ZN(set.side); return; } leavePage(true); return; }
 	switch (page) {
 	case P_REC: {
 		u16 at;
@@ -2387,7 +2546,7 @@ static void pageKey(int k)
 		break;
 	case P_ZONE:
 		if (d) li = zoneStep(li, -d);
-		else if (k == KMENU || k <= K9) { int z = k == KMENU ? li : k; if (z && !zCount[z]) { say("Zone is empty"); break; } leavePage(true); zoneSet(z); }
+		else if (k == KMENU || k <= K9) { int z = k == KMENU ? li : k; if (z && !zCount[z]) { say("Zone is empty"); break; } leavePage(true); zoneSet(z); static char zn[16]; zn[0] = s ? 'B' : 'A'; zn[1] = ' '; zoneName(zn + 2, z); say(zn); }
 		break;
 	case P_WX:
 		if (d) wxTune((set.wx + 7 + d) % 7);
@@ -2494,7 +2653,7 @@ static bool scanNext(int d)
 	Chan c;
 	for (int i = 0, n = set.ch[s], m = NCH; i < m; i++) {
 		n = (n + d + m) % m;
-		if (chRead(n, &c, name[s]) && inZone(&c) && (!scanning || c.scan)) { set.ch[s] = n; cur[s] = c; return true; }
+		if (chRead(n, &c, name[s]) && inZone(&c, s) && (!scanning || c.scan)) { set.ch[s] = n; cur[s] = c; return true; }
 		feed();
 	}
 	loadSide(s);
@@ -2517,38 +2676,33 @@ static void stepKey(int d)
 	touchSet();
 	applySide();
 }
-static void zoneGo(void)	/* both sides follow; a channel outside the zone changes to the first one in it */
+static int zoneFirst(int s)	/* the first channel of its zone, -1: it is empty */
 {
 	Chan k;
-	for (int i = 0; i < 2; i++) {
-		if (!set.mr[i] || (chRead(set.ch[i], &k, 0) && inZone(&k))) continue;
-		for (int n = 0; n < NCH; n++) { feed(); if (chRead(n, &k, 0) && inZone(&k)) { set.ch[i] = n; break; } }
-		loadSide(i);
-	}
-	touchSet();
-	applySide();
+	for (int n = 0; n < NCH; n++) { feed(); if (chRead(n, &k, 0) && inZone(&k, s)) return n; }
+	return -1;
 }
-/* Switched on: the computer may have chosen another zone, or changed what is in it. An empty one isn't kept */
+static SMALL bool zoneOut(int s) { Chan k; return !(chRead(set.ch[s], &k, 0) && inZone(&k, s)); }	/* its channel isn't in its zone */
+/* Switched on: the computer may have chosen other zones, or changed what is in them. An empty one isn't kept */
 static void zoneStart(void)
 {
-	Chan k;
-	if (!set.v[S_ZONE]) return;
-	int n = 0;
-	while (n < NCH && !(chRead(n, &k, 0) && inZone(&k))) { feed(); n++; }
-	if (n == NCH) { set.v[S_ZONE] = 0; touchSet(); return; }
-	for (int i = 0; i < 2; i++) if (set.mr[i] && !(chRead(set.ch[i], &k, 0) && inZone(&k))) { set.ch[i] = n; touchSet(); }
+	for (int s = 0; s < 2; s++) {
+		if (!ZN(s)) continue;
+		int n = zoneFirst(s);
+		if (n < 0) { ZN(s) = 0; touchSet(); }
+		else if (set.mr[s] && zoneOut(s)) { set.ch[s] = n; touchSet(); }
+	}
 }
-static void zoneSet(int z)
+static SMALL void zoneSet(int z)	/* for the side in use. The other one stays as it is */
 {
-	static char zn[13];
-	set.v[S_ZONE] = z;
+	int s = set.side, n;
+	ZN(s) = z;
 	scanning = reverse = false;
-	set.mr[set.side] = 1;
-	if (!chRead(set.ch[set.side], &cur[0], 0)) scanNext(1);
-	loadSide(0); loadSide(1);
-	zoneGo();
-	zoneName(zn, z);
-	say(zn);
+	set.mr[s] = 1;
+	if (zoneOut(s) && (n = zoneFirst(s)) >= 0) set.ch[s] = n;
+	loadSide(s);
+	touchSet();
+	applySide();
 }
 static void vfoKey(void)	/* channels or VFO */
 {
@@ -2557,7 +2711,7 @@ static void vfoKey(void)	/* channels or VFO */
 	if (set.mr[s] && !chRead(set.ch[s], &cur[s], 0) && !scanNext(1)) say("No channels");	/* its channel was deleted: the next one */
 	loadSide(s); touchSet(); applySide();
 }
-static void actKey(int a)
+static SMALL void actKey(int a)
 {
 	int s = set.side;
 	switch (a) {
@@ -2625,7 +2779,7 @@ static void onKey(int k, bool longPress)
 	if (k == KSTAR && longPress) { locked = !locked; say(locked ? "Keys locked" : "Unlocked"); return; }
 	if (locked && k < KS1) { say("Hold * to unlock"); return; }
 	if (specOn) { if (!longPress) specKey(k); return; }
-	if (menuOn) { if (!longPress) menuKey(k); return; }
+	if (menuOn) { if (!longPress) menuKey(k); else if (k == KEXIT) { if (editing) menuKey(k); menuOn = false; redraw = true; } return; }	/* held EXIT closes it from anywhere */
 	if (page) { if (!longPress) pageKey(k); else if (k <= K9 && page == (set.k[k] == 20 ? P_FM : set.k[k] == 12 ? P_WX : P_NONE)) leavePage(true); return; }	/* the key that opened it */
 	if (longPress) {
 		if (k <= K9) actKey(set.k[k]);
@@ -2642,7 +2796,7 @@ static void onKey(int k, bool longPress)
 	switch (k) {
 	case KUP: stepKey(1); break;
 	case KDOWN: stepKey(-1); break;
-	case KMENU: scanHere(); menuOn = true; editing = reverse = false; redraw = true; break;
+	case KMENU: scanHere(); menuOn = true; mIn = editing = reverse = false; redraw = true; break;
 	case KAB: actKey(set.k[H_PR]); break;
 	case KX: actKey(set.k[H_PL]); break;
 	case KHASH: actKey(set.k[H_PHASH]); break;

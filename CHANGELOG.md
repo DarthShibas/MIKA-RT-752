@@ -2,6 +2,23 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.8
+
+- **A and B have a zone each,** such as LOCAL on A and SHTF on B. Hold yellow right, or go to menu 16, for the zone of the side in use: the
+  screen says Zone A or Zone B. UP, DOWN, the channel list and the scan stay in the zone of their side. After the update both start in the
+  zone you had
+- **The name of the zone is on each side** of the main screen, and All channels when none is chosen. While a side receives or transmits, its
+  meter is there. A plus means that the channel is in another zone too. It is dimmed on a channel outside the zone
+- **New menu, in groups:** Channel, Receiving, Transmitting, Sounds, Screen, Buttons, About. Larger letters, and the setting you are on shows
+  its value just as large
+- **Lists of choices:** MENU shows all there is to choose, with a mark at the one that is set. UP and DOWN go through them, MENU takes one, EXIT
+  leaves it as it was. Settings with only On and Off change at once
+- **Tones can be typed:** 885 for 88.5 Hz, 023 for D023N. The zones of a channel are a list to tick
+- The numbers of the settings are the same as before. Typing one in the menu goes straight to it. Yellow left and right turn a page in the lists,
+  held EXIT closes the menu
+- KITSUNE CPS 2.92 has a zone for each side on its Settings page. An older one sets only the zone of A
+- Tested in an emulator, not on a real radio yet
+
 ## v2.7
 
 - **A channel can be in two zones**, such as Local and SHTF. Before, it could only be in one. In the menu, number 14 puts it in a zone or

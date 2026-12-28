@@ -1,22 +1,24 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.7 for the Radtel RT-752
+# MIKA v2.8 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
 **This is a personal project.** Anyone is welcome to use it, at their own risk.
 
 > **How far it is tested.** v2.7 runs on one real radio: it was installed, read and written there, and the list SHTF 200
-> went in as a zone. Starting in the chosen zone and two zones for a channel have run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
+> went in as a zone. The zone for each side and the new menu of v2.8 have run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
 > 70 cm, FM radio, RDS, scan and the themes were tried one by one; VOX and the recorder weren't. Every version is tested in an
 > emulator. Make the full backup first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a
 > dummy load or a good antenna.
 
-![Start picture, receiving, spectrum, channel list, weather radio, FM radio, key list and menu](images/screens.png)
+![Start picture, main screen with a zone on A and on B, receiving, channel list, the menu with its groups, settings and choices, spectrum, weather radio, FM radio and key list](images/screens.png)
 
 ## Highlights
 
 - **999 channels, shared by A and B**, instead of 256 for each side. Names, zones, and a channel list on the screen
+- **A zone for A and another for B,** such as LOCAL and SHTF, with the names on the screen. A channel can be in none, one or two of the ten zones
+- **A menu that is easy to read:** groups, large letters, and a list of all the choices for each setting
 - **Spectrum** of one whole band at a time. UP and DOWN go from signal to signal, not to noise, and play what is there
 - **FM broadcast with RDS:** 40 stations with names, the song or show, and the call letters. `#` goes from the frequency to the station list
 - **Weather radio** that finds the strongest NOAA channel, and an alert that listens for the 1050 Hz tone
@@ -47,20 +49,27 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
   expect weaker reception elsewhere
 - CTCSS and DCS, automatic repeater shift by the US band plan, listening on a repeater's input, last heard, DTMF codes, roger beep
 - Each channel can be set to receive only, or to receive and transmit, on the radio and in KITSUNE CPS
-- Ten zones with names. A channel can be in none, one or two. The radio starts in the zone you chose last
+- The radio starts in the zones you chose last. Typing a channel number works outside them too
 - Scan goes on after the signal, after 5 seconds, or stays. UP and DOWN go on in that direction, EXIT ends it where it is
 - Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels, vibration
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.7
+## New in v2.8
 
-- **A channel can be in two zones**, such as Local and SHTF. Before, it could only be in one. In the menu, number 14 puts it in a zone or
-  takes it out, and KITSUNE CPS 2.68 can do it too. With an older one, a channel you change there leaves both zones
-- **Switched on, the radio starts in the zone you chose**, on a channel of that zone, also after KITSUNE CPS changed the channels in it. If
-  nothing is left in it, it goes to All channels
-- **The zone's name is on the main screen**, instead of Z and a number
-- Runs on a real radio: reading, writing and the 200 channels of the list SHTF 200 worked there. Starting in the zone and two zones for a
-  channel were tested in an emulator
+- **A and B have a zone each,** such as LOCAL on A and SHTF on B. Hold yellow right, or go to menu 16, for the zone of the side in use: the
+  screen says Zone A or Zone B. UP, DOWN, the channel list and the scan stay in the zone of their side. After the update both start in the
+  zone you had
+- **The name of the zone is on each side** of the main screen, and All channels when none is chosen. While a side receives or transmits, its
+  meter is there. A plus means that the channel is in another zone too. It is dimmed on a channel outside the zone
+- **New menu, in groups:** Channel, Receiving, Transmitting, Sounds, Screen, Buttons, About. Larger letters, and the setting you are on shows
+  its value just as large
+- **Lists of choices:** MENU shows all there is to choose, with a mark at the one that is set. UP and DOWN go through them, MENU takes one, EXIT
+  leaves it as it was. Settings with only On and Off change at once
+- **Tones can be typed:** 885 for 88.5 Hz, 023 for D023N. The zones of a channel are a list to tick
+- The numbers of the settings are the same as before. Typing one in the menu goes straight to it. Yellow left and right turn a page in the lists,
+  held EXIT closes the menu
+- KITSUNE CPS 2.92 has a zone for each side on its Settings page. An older one sets only the zone of A
+- Tested in an emulator, not on a real radio yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -70,7 +79,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
    just switched on. Switched on normally, MIKA refuses an update.
-4. Choose **Install MIKA v2.7**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.8**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -79,7 +88,7 @@ overwritten, so an update can always be repeated.
 
 ## Buttons and settings
 
-These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 37 on change most of them.
+These are the standard ones. The Buttons page of KITSUNE CPS and the group Buttons in the menu change most of them.
 
 | Key | Press | Hold |
 |---|---|---|
@@ -88,7 +97,7 @@ These are the standard ones. The Buttons page of KITSUNE CPS and the menu from 3
 | Top left (one bar), MENU | Menu | List of what the keys do when held |
 | Top right (two bars), EXIT | Back; switch between A and B | DTMF code |
 | Yellow left | Channel list | FM broadcast |
-| Yellow right | Switch between A and B | Zones |
+| Yellow right | Switch between A and B | Zone of the side in use |
 | Round pad, knob | Channel or frequency | Keeps going |
 | `*` | Scan | Lock the keys |
 | `#` | Channels or VFO | Listen on the repeater's input |
@@ -100,7 +109,11 @@ MENU takes it along, EXIT leaves.
 **In the FM radio:** UP, DOWN and the knob tune, or go through the list; held, they look for a station. `*` the next one up, `#` list or
 frequency (in the list, its number is at the top right), MENU saves or removes, digits type a frequency, EXIT or hold 0 leaves. The yellow keys always go through the list.
 
-All settings are in the radio's menu and in KITSUNE CPS, with the same names.
+**In the menu:** UP, DOWN and the knob move, MENU goes in, shows the choices and takes one, EXIT goes back, held it closes the menu. Yellow left and
+right turn a page; in the list of groups, yellow right switches between A and B, for the settings of the channel and the zone. Digits go to
+a setting by its number, which is at the top right and behind the setting in KITSUNE CPS. For a tone they are the tone, for Save to channel the channel.
+
+All settings are in the radio's menu and in KITSUNE CPS, in the same groups.
 
 ## Transmit power
 
@@ -139,11 +152,11 @@ Transmit only where you are licensed to.
 
 `source/build.sh` makes the same file as in `firmware/`, byte for byte, with clang 18. `source/emulator` runs a firmware image on
 the computer; `source/tools/test.py` checks the transmitter's safety rules, the powers and the keys with it, `cable.py` reading and
-writing, `zones.py` the zones, and `sounds.py` the beeps (it also needs the firmware file of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
+writing, `zones.py` the zones, `menu.py` the menu, and `sounds.py` the beeps (it also needs the firmware file of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
 
 ```
 gcc -O2 -w -o emu752 source/emulator/emu752.c -lm
-python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.7_RT-752.bin
+python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.8_RT-752.bin
 python3 source/tools/test.py ./emu752 mcu.bin spi.bin
 python3 source/tools/cable.py ./emu752 mcu.bin spi.bin
 ```

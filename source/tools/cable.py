@@ -40,7 +40,7 @@ ok("reading goes on", r.read(0x2000, 512) == rd(M)[0x2000:0x2200]); ok("and writ
 r = Radio("matd 5 2 1\nrun 1500\nmatd 5 2 0\nrun 300\n"); ok("PTT held while switching on: hello", r.hello()); r.write(0x1FC00, new, wait=2); s = r.bye(0); ok("there the loader takes over", s[:2] == b"\xa4\x49", s[:2])
 r = Radio("run 5000\n"); r.hello(); r.write(F + 0x2000, new); s = r.bye(); ok("the calibration can't be written", s[0x1000:0x4000] == was[0x1000:0x4000])
 D = dict(zip("4560123789", [(0,0),(0,1),(0,2),(0,3),(1,0),(1,1),(1,2),(4,0),(4,1),(4,2)])); ME = "mat 3 0 90 200\n"
-r = Radio("run 3500\n" + ME + "".join("mat %d %d 90 160\n" % D[c] for c in "43") + ME + "mat 2 2 90 150\n" + ME + "mat 3 3 90 300\nmat 2 2 90 200\ntone 700 300\nsig 44600000 150 0\nrun 3000\n")
+r = Radio("run 3500\n" + ME + "".join("mat %d %d 90 160\n" % D[c] for c in "43") + ME + "mat 3 3 1600 300\nmat 2 2 90 200\ntone 700 300\nsig 44600000 150 0\nrun 3000\n")
 ok("hello while a call is recorded", r.hello()); s = r.bye(); L = []  # the first call only: another one begins after the restart
 for q in range(288):
     h = s[0x2C0000 + q * 4096:][:32]

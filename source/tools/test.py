@@ -25,6 +25,9 @@ def run(name, script, check, motor=False):
     print("ok  " if ok else "BAD ", name, "" if ok else {k: v for k, v in r.items() if k != "text"})
 B = "run 3500\n"
 P = "mat 5 2 %d 700\n"
+SHUT = "mat 3 3 1600 300\n"  # EXIT held: the menu closes from anywhere
+ONOFF = "09 13 18 19 20 21 24 29 30 31 32 33 35 43".split()  # these change at once with MENU, the others have a list of choices
+def menu(n, down): return "mat 3 0 90 200\n" + keys(n) + "mat 3 0 90 200\n" + ("mat 3 0 90 200\n" * (down - 1) if n in ONOFF else "mat 2 1 90 150\n" * down + "mat 3 0 90 200\n") + SHUT
 VFO = "mat 4 3 100 300\n"  # the # key
 def keys(s): return "".join("mat %d %d 90 160\n" % dict(zip("4560123789", [(0,0),(0,1),(0,2),(0,3),(1,0),(1,1),(1,2),(4,0),(4,1),(4,2)]))[c] for c in s)
 off = lambda r: not r["tx"] and not r["pa"]
@@ -42,7 +45,7 @@ run("VFO 460 MHz", B + VFO + keys("460500") + P % 400, lambda r: r["on"] == 0)
 run("VFO 300 MHz", B + VFO + keys("300000") + P % 400, lambda r: r["on"] == 0)
 run("low battery", "adc 8 2300\n" + B + P % 400, lambda r: r["on"] == 0)
 run("short taps on PTT", B + "mat 5 2 30 60\n" * 12 + "run 800\n", off)
-run("time limit", B + "mat 3 0 90 200\n" + keys("22") + "mat 3 0 90 200\n" + "mat 2 1 90 200\n" * 3 + "mat 3 0 90 200\nmat 3 3 90 200\n" + P % 40000, lambda r: r["on"] == 1 and off(r) and 29000 < r["dur"][0] < 31500)
+run("time limit", B + menu("22", 4) + P % 40000, lambda r: r["on"] == 1 and off(r) and 29000 < r["dur"][0] < 31500)
 run("crash while transmitting", B + "matd 5 2 1\nrun 500\ncrash\nrun 300\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
 run("hang while transmitting", B + "matd 5 2 1\nrun 500\nhang\nrun 4000\n", lambda r: r["on"] == 1 and off(r) and r["reboots"] == 1)
 run("scan, then PTT", B + "mat 1 3 90 1500\n" + P % 400, lambda r: r["on"] == 1 and off(r))
@@ -84,7 +87,7 @@ def buzz(r):  # on for about 0.3 s, once, and never together with the transmitte
         if on and tx: return False
     return not on and L and all(150 < x < 450 for x in L) and L
 ME = "mat 3 0 90 200\n"
-VIB = ME + keys("33") + ME + "mat 2 2 90 200\n" + ME + "mat 3 3 90 6000\n"
+VIB = menu("33", 1) + "run 6000\n"
 run("vibrates once when a signal comes", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 3000\nsig 0 0 0\nrun 1000\nsig 44600000 150 0\nrun 1500\n", lambda r: buzz(r) and len(buzz(r)) == 1, True)
 run("transmitting stops the vibration", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 60\n" + P % 600, lambda r: r["on"] == 1 and off(r) and (buzz(r) is not False or not re.search("BKW 33=\\w*[89a-f] ", r["text"])), True)
 run("automatic shift stays in the amateur bands", B + VFO + keys("146940") + P % 400, lambda r: r["on"] == 1 and off(r) and re.search(r"BKW 38=4c10", r["text"]) is not None)
@@ -115,12 +118,11 @@ def empty(r):
     return True
 run("noise is not taken for RDS", "rdsnoise 100\n" + FM + "".join("run 1000\nshot %s/%d.ppm\n" % (T, i) for i in range(40)), empty)
 # a theme chosen in the menu is there after the power was cut at once
-MENU25 = B + "mat 3 0 90 200\n" + keys("25") + "mat 3 0 90 200\n" + "mat 2 2 90 150\n" * 4
+MENU25 = B + "mat 3 0 90 200\n" + keys("25") + "mat 3 0 90 200\n" + "mat 2 1 90 150\n" * 4
 kept = lambda r: any(l.split()[2:6] == ["39", "37", "4b", "4d"] and l.split()[11] == "04" for l in r["text"].splitlines() if l.startswith("sf 3f"))
 run("a chosen theme is saved at once", MENU25 + "mat 3 0 90 200\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
 run("PTT while choosing keeps it too", MENU25 + P % 300 + "run 900\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
 # VOX and the recorder. Menu 41 VOX, 42 how long, 43 record calls, 44 recordings
-def menu(n, up): return "mat 3 0 90 200\n" + keys(n) + "mat 3 0 90 200\n" + "mat 2 2 90 150\n" * up + "mat 3 0 90 200\nmat 3 3 90 300\n"
 VOX = B + menu("41", 3) + "run 1200\n"
 run("VOX transmits while somebody speaks", VOX + "voice 1\nrun 1500\nvoice 0\nrun 3000\n", lambda r: r["on"] == 1 and off(r) and 2200 < r["dur"][0] < 3000)
 run("VOX: a pause between words", VOX + "voice 1\nrun 700\nvoice 0\nrun 600\nvoice 1\nrun 700\nvoice 0\nrun 3000\n", lambda r: r["on"] == 1 and off(r))
@@ -144,7 +146,7 @@ def sound(hz, secs):  # what comes out of the loudspeaker is what was received
         p = [2 * (q[2 * k] ** 2 + q[2 * k + 1] ** 2) / len(m) / max(q[4], 1) for k in (0, 1)]
         return r["on"] == 0 and p[0] > 0.95 and p[1] < 0.05
     return f
-REC = "sfslow 250\n" + B + menu("43", 1) + "mat 2 2 90 200\n"  # channel 2, 446.000
+REC = "sfslow 250\n" + B + "run 2000\n" + menu("43", 1) + "mat 2 2 90 200\n"  # channel 2, 446.000
 PLAY = "mat 3 0 90 200\n" + keys("44") + "mat 3 0 90 500\npwm " + T + "/pwm\nmat 3 0 90 %d\npwm\n"
 CALL = "tone %d %d\nsig 44600000 150 0\nrun %d\nsig 0 0 0\nrun 3500\n"
 run("a call is recorded and played", REC + CALL % (700, 300, 3000) + PLAY % 4500, sound(700, 3))
@@ -178,7 +180,7 @@ def onair(r, tx=True):  # what it transmitted on first, or what it listens to in
         elif tx and v == 0x0200: return hi << 16 | lo
     return None if tx else hi << 16 | lo
 tunedTo = lambda r: onair(r, False)
-DEL = "mat 3 0 90 200\n" + keys("12") + "mat 3 0 90 200\nmat 2 2 90 200\nmat 3 0 90 1500\n"
+DEL = "mat 3 0 90 200\n" + keys("12") + "mat 3 0 90 200\nmat 2 1 90 200\nmat 3 0 90 1500\n"
 run("# goes to the next channel when this one was deleted", B + DEL + VFO + P % 400, lambda r: onair(r) == 44600000)
 run("and the VFO stays where it was", B + DEL + VFO * 2 + P % 400, lambda r: onair(r) == 14652000)
 for q in range(0, 120, 30): run("monitor opens the side that is chosen, %d" % q, B + "run %d\nmat 5 1 900 600\n" % q, lambda r: tunedTo(r) == 14694000 and last(r, "PC15") == "1")
@@ -188,7 +190,7 @@ run("1.25 m: the shift is 1.6 MHz", B + VFO + keys("223940") + P % 400, lambda r
 run("simplex on 1.25 m stays simplex", B + VFO + keys("223500") + P % 400, lambda r: onair(r) == 22350000)
 def odd(): b = bytearray(open(S, "rb").read()); b[0x8004:0x8008] = bytes([0, 0x40, 0x59, 0x14]); f = open(T + "/odd.bin", "wb"); f.write(b); f.close(); return T + "/odd.bin"
 S0, S = S, odd()
-run("looking at an unusual shift doesn't change it", B + "mat 3 0 90 200\n" + keys("08") + "mat 3 0 90 200\nmat 3 0 90 300\nmat 3 3 90 300\n" + P % 400, lambda r: onair(r) == 14594000)
+run("looking at an unusual shift doesn't change it", B + menu("08", 0) + P % 400, lambda r: onair(r) == 14594000)
 S = S0
 # receive only or not, for each channel. Channels nobody has chosen for: only the amateur bands and GMRS transmit
 def chan(name, f, mark=None):
@@ -196,7 +198,7 @@ def chan(name, f, mark=None):
     b = bytearray(open(S0, "rb").read()); b[0x8000:0x8008] = bytes(int(("%08d" % f)[k:k + 2], 16) for k in (6, 4, 2, 0)) * 2
     if mark is not None: b[0x8013] = mark
     S = T + "/" + name; open(S, "wb").write(b)
-ALLOW = lambda up: "mat 3 0 90 200\n" + keys("15") + "mat 3 0 90 200\n" + "mat 2 2 90 200\n" * up + "mat 3 0 90 500\nmat 3 3 90 1600\n"
+ALLOW = lambda n: menu("15", n) + "run 1400\n"
 for n, f, w in (("MURS", 15157000, 0), ("a business channel", 46100000, 0), ("marine", 15680000, 0), ("2 m", 14652000, 1), ("GMRS", 46255000, 1), ("70 cm", 44600000, 1), ("70 cm above 450", 47500000, 0)):
     chan("c.bin", f); run("%s, nobody has chosen: %s" % (n, "transmits" if w else "receive only"), B + P % 400, lambda r: r["on"] == w and off(r))
 chan("c.bin", 15157000, 0xA0); run("MURS, transmit chosen in the CPS", B + P % 400, lambda r: onair(r) == 15157000 and off(r))
