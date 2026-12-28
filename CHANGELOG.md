@@ -9,7 +9,8 @@ Newest first. What the current version does as a whole is on the [front page](RE
 - **Switched on, the radio starts in the zone you chose**, on a channel of that zone, also after KITSUNE CPS changed the channels in it. If
   nothing is left in it, it goes to All channels
 - **The zone's name is on the main screen**, instead of Z and a number
-- Tested in an emulator, also with the 200 channels of the list SHTF 200, not on a real radio yet
+- Runs on a real radio: reading, writing and the 200 channels of the list SHTF 200 worked there. Starting in the zone and two zones for a
+  channel were tested in an emulator
 
 ## v2.6
 

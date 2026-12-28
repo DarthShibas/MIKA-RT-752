@@ -6,8 +6,8 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 **This is a personal project.** Anyone is welcome to use it, at their own risk.
 
-> **How far it is tested.** v2.5 runs on one real radio, and everything seems to work there; v2.6 changed only how an
-> update begins, v2.7 the zones, and both have run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
+> **How far it is tested.** v2.7 runs on one real radio: it was installed, read and written there, and the list SHTF 200
+> went in as a zone. Starting in the chosen zone and two zones for a channel have run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
 > 70 cm, FM radio, RDS, scan and the themes were tried one by one; VOX and the recorder weren't. Every version is tested in an
 > emulator. Make the full backup first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a
 > dummy load or a good antenna.
@@ -59,7 +59,8 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - **Switched on, the radio starts in the zone you chose**, on a channel of that zone, also after KITSUNE CPS changed the channels in it. If
   nothing is left in it, it goes to All channels
 - **The zone's name is on the main screen**, instead of Z and a number
-- Tested in an emulator, also with the 200 channels of the list SHTF 200, not on a real radio yet
+- Runs on a real radio: reading, writing and the 200 channels of the list SHTF 200 worked there. Starting in the zone and two zones for a
+  channel were tested in an emulator
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
