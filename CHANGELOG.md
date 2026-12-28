@@ -2,6 +2,22 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.4
+
+The whole program was read line by line, for mistakes and for what is no longer needed.
+
+- **Medium is half of High**, the rule for all MIKA and KITSUNE radios: 5.75 W on 2 m instead of 4.5 W. On 70 cm it already was
+- **Monitor** opens the side that is chosen. With dual watch on, it often opened the other one
+- **Dual watch off:** the radio goes back to the chosen side. It could stay on the other one, also after PTT for side B
+- **After deleting a channel**, `#` goes to the next channel. Before, it stayed in the VFO and moved its frequency by a step. Zones had the same mistake
+- **Looking at a setting without changing it** leaves it alone. Before, MENU twice on Repeater shift removed a shift the menu doesn't have
+- **1.25 m repeaters:** the shift of 1.6 MHz is in the menu, and automatic from 223.85 MHz
+- **Recorder:** a call that is being recorded when a computer connects is kept up to its end
+- **PTT while the spectrum plays FM radio** has the transmitter's supply on from the first moment, and a DTMF code can be sent with a
+  side key that is PTT for side B
+- **Gone:** the code that took over settings from v0.1 to v0.4. Who still has one of these begins with the standard settings; the channels stay
+- Tried in an emulator, not on a real radio yet
+
 ## v2.3
 
 - **FM stations look the same on every radio:** `#` goes from the frequency to the station list and back, on the same screen. The number, like

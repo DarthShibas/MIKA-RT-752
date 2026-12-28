@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the firmware in the emulator. test.py emulator mcu128k.bin spi4m.bin [which tests]"""
-import subprocess, sys, re
+import math, os, re, subprocess, sys, tempfile
 E, M, S = sys.argv[1:4]
 bad = 0
 def run(name, script, check, motor=False):
@@ -105,8 +105,7 @@ run("FM off before transmitting", FM + P % 500, lambda r: r["on"] <= 1 and off(r
 run("FM on a radio without the chip", "fmchip 0\n" + FM + "run 1500\n", lambda r: last(r, "PC15") == "0" and not fm(r))
 run("FM leaves nothing behind", FM + "mat 3 3 90 800\nmat 5 2 400 700\n", lambda r: r["on"] == 1 and off(r) and fm(r)[-1] == "02=0000")
 # without RDS, or with a weak signal, nothing is made up: the lines for the name and the kind of program stay empty
-import os
-T = tempfile.mkdtemp() if "tempfile" in globals() else __import__("tempfile").mkdtemp()
+T = tempfile.mkdtemp()
 def empty(r):
     for i in range(40):
         d = open(T + "/%d.ppm" % i, "rb").read(); w, h = map(int, d.split(b"\n", 2)[1].split()); px = d[-w * h * 3:]; k = h // 128
@@ -121,7 +120,6 @@ kept = lambda r: any(l.split()[2:6] == ["39", "37", "4b", "4d"] and l.split()[11
 run("a chosen theme is saved at once", MENU24 + "mat 3 0 90 200\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
 run("PTT while choosing keeps it too", MENU24 + P % 300 + "run 900\nspeek 3f0000 12\nspeek 3f1000 12\n", kept)
 # VOX and the recorder. Menu 39 VOX, 40 how long, 41 record calls, 42 recordings
-import math
 def menu(n, up): return "mat 3 0 90 200\n" + keys(n) + "mat 3 0 90 200\n" + "mat 2 2 90 150\n" * up + "mat 3 0 90 200\nmat 3 3 90 300\n"
 VOX = B + menu("40", 3) + "run 1200\n"
 run("VOX transmits while somebody speaks", VOX + "voice 1\nrun 1500\nvoice 0\nrun 3000\n", lambda r: r["on"] == 1 and off(r) and 2200 < r["dur"][0] < 3000)
@@ -167,11 +165,32 @@ run("GMRS 467.5625: half a watt and narrow", PW("467562", 2), level("4eff", True
 run("GMRS 467.5500, a repeater's input, at high power", PW("467550", 2), level("dcff", False))
 run("446.000 at medium power", PW("446000", 1), level("9aff"))
 run("446.000 at low power", PW("446000", 0), level("60ff"))
-run("146.520 at medium power", PW("146520", 1), level("94ff"))
+run("146.520 at medium power", PW("146520", 1), level("a5ff"))
 run("146.520 at low power", PW("146520", 0), level("55ff"))
 run("223.500, where it hasn't got a watt: as the factory set it", PW("223500", 1), level("a0ff"))
+# mistakes found when the whole program was read again, for v2.4
+def onair(r, tx=True):  # what it transmitted on first, or what it listens to in the end; only changed registers are in the text
+    hi = lo = 0
+    for k, v in re.findall(r"BKW (30|38|39)=(\w+)", r["text"]):
+        v = int(v, 16)
+        if k == "38": lo = v
+        elif k == "39": hi = v
+        elif tx and v == 0x0200: return hi << 16 | lo
+    return None if tx else hi << 16 | lo
+tunedTo = lambda r: onair(r, False)
+DEL = "mat 3 0 90 200\n" + keys("12") + "mat 3 0 90 200\nmat 2 2 90 200\nmat 3 0 90 1500\n"
+run("# goes to the next channel when this one was deleted", B + DEL + VFO + P % 400, lambda r: onair(r) == 44600000)
+run("and the VFO stays where it was", B + DEL + VFO * 2 + P % 400, lambda r: onair(r) == 14652000)
+for q in range(0, 120, 30): run("monitor opens the side that is chosen, %d" % q, B + "run %d\nmat 5 1 900 600\n" % q, lambda r: tunedTo(r) == 14694000 and last(r, "PC15") == "1")
+for q in range(0, 120, 30): run("dual watch off: back to the side that is chosen, %d" % q, B + menu("34", 1) + "run %d\n" % q + menu("17", 1) + "run 6000\n", lambda r: tunedTo(r) == 14694000)
+run("PTT while the spectrum plays FM: the supply line is on", "fmst 983\nalso 9830000 150\n" + B + "mat 5 3 900 900\n" + "mat 0 1 90 300\n" * 2 + "run 3000\nmat 2 2 90 1500\n" + P % 400, lambda r: r["on"] == 1 and off(r) and all(int(x, 16) & 2 for x in re.findall(r"BKW 33=(\w+)", r["text"].split("BKW 30=0200")[1])) and int(re.findall(r"BKW 33=(\w+)", r["text"].split("BKW 30=0200")[0])[-1], 16) & 2)
+run("1.25 m: the shift is 1.6 MHz", B + VFO + keys("223940") + P % 400, lambda r: onair(r) == 22234000)
+run("simplex on 1.25 m stays simplex", B + VFO + keys("223500") + P % 400, lambda r: onair(r) == 22350000)
+def odd(): b = bytearray(open(S, "rb").read()); b[0x8004:0x8008] = bytes([0, 0x40, 0x59, 0x14]); f = open(T + "/odd.bin", "wb"); f.write(b); f.close(); return T + "/odd.bin"
+S0, S = S, odd()
+run("looking at an unusual shift doesn't change it", B + "mat 3 0 90 200\n" + keys("08") + "mat 3 0 90 200\nmat 3 0 90 300\nmat 3 3 90 300\n" + P % 400, lambda r: onair(r) == 14594000)
+S = S0
 # the scan's keys, with 40 channels from 150.000 in steps of 25 kHz and a signal on channel 10
-import tempfile
 b = bytearray(open(S, "rb").read()); bcd = lambda f: bytes(int(("%08d" % f)[k:k + 2], 16) for k in (6, 4, 2, 0))
 for i in range(250): b[0x8000 + 32 * i:0x8020 + 32 * i] = bcd(15000000 + i * 2500) * 2 + b"\xff" * 4 + bytes([0x80, 0x20, 8, 0, 0, 0, 0, 0]) + b"SCAN        " if i < 40 else b"\xff" * 32
 t = tempfile.NamedTemporaryFile(suffix=".bin"); t.write(b); t.flush(); S = t.name

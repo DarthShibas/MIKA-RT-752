@@ -303,7 +303,7 @@ u8 *aBuf;	/* a ring of 4096 bytes: what was recorded, or what is to be played */
 volatile u16 aIn, aOut, aPeak;
 volatile u8 aMode;	/* 0 off, 1 recording, 2 playing, 3 recording, but paused */
 volatile s32 aGain;	/* 64 = 1 */
-s32 aVal; s32 aIdx;
+s32 aVal, aIdx;
 struct Mark aMark[2];	/* where the coder was at the beginning of a flash sector */
 volatile u8 aMarks;
 static s32 aDc, aSum, aG;
@@ -460,9 +460,8 @@ static void sysTick(void)
 }
 static void usart(void)
 {
-	u32 s = R32(USART1);
+	(void)R32(USART1);
 	u8 b = R32(USART1 + 4);
-	(void)s;
 	R32(USART1) = 0;
 	if (rxn < rxMax) rxp[rxn++] = b;
 	rxt = ms;

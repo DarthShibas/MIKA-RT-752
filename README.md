@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.3 for the Radtel RT-752
+# MIKA v2.4 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -47,11 +47,20 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels, vibration
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.3
+## New in v2.4
 
-- **FM stations look the same on every radio:** `#` goes from the frequency to the station list and back, on the same screen. The number, like
-  1/6, is at the top right, and the name under the frequency. The dial has marks, and what RDS says is below it
-- **FIRMWARE UPDATE** instead of UPDATE MODE. That screen and PC LINK look and say the same as on the RT-890
+The whole program was read line by line, for mistakes and for what is no longer needed.
+
+- **Medium is half of High**, the rule for all MIKA and KITSUNE radios: 5.75 W on 2 m instead of 4.5 W. On 70 cm it already was
+- **Monitor** opens the side that is chosen. With dual watch on, it often opened the other one
+- **Dual watch off:** the radio goes back to the chosen side. It could stay on the other one, also after PTT for side B
+- **After deleting a channel**, `#` goes to the next channel. Before, it stayed in the VFO and moved its frequency by a step. Zones had the same mistake
+- **Looking at a setting without changing it** leaves it alone. Before, MENU twice on Repeater shift removed a shift the menu doesn't have
+- **1.25 m repeaters:** the shift of 1.6 MHz is in the menu, and automatic from 223.85 MHz
+- **Recorder:** a call that is being recorded when a computer connects is kept up to its end
+- **PTT while the spectrum plays FM radio** has the transmitter's supply on from the first moment, and a DTMF code can be sent with a
+  side key that is PTT for side B
+- **Gone:** the code that took over settings from v0.1 to v0.4. Who still has one of these begins with the standard settings; the channels stay
 - Tried in an emulator, not on a real radio yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
@@ -62,7 +71,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
    just switched on.
-4. Choose **Install MIKA v2.3**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.4**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -98,11 +107,12 @@ All settings are in the radio's menu and in KITSUNE CPS, with the same names.
 
 | | Low | Medium | High |
 |---|---|---|---|
-| 2 m | 1 W | 4.5 W | **11.5 W** |
+| 2 m | 1 W | 5.75 W | **11.5 W** |
 | 70 cm | 1 W | 4.25 W | **8.5 W** |
 | 1.25 m | up to 0.24 W on any of them: the radio has no power stage for this band | | |
 
-Bold is measured on one radio with a full battery. Low and medium are calculated from measurements and wait for a meter.
+Low is 1 W, Medium half of High, and High all the radio has, as on every MIKA and KITSUNE radio. Nothing else can be chosen. Bold is
+measured on one radio with a full battery. Low and Medium are calculated from measurements and wait for a meter.
 GMRS channels 8 to 14 (467.5625 to 467.7125 MHz) always transmit narrow and stay under half a watt, 0.29 to 0.3 W measured, as FCC
 95.1767 asks.
 
@@ -120,12 +130,16 @@ Transmit only where you are licensed to.
 
 - No voice prompts
 - No scrambler: it isn't allowed on the amateur bands
+- No digital voice: this is an analog radio
+- Frequencies from 1000 MHz can't be typed. The spectrum goes there, and channels from the CPS
+- With VOX on, dual watch and the battery saver pause: the radio has to listen to the microphone all the time
 - How the lamp behaves while the factory's loader writes the firmware is up to that loader
 
 ## Build
 
 `source/build.sh` makes the same file as in `firmware/`, byte for byte, with clang 18. `source/emulator` runs a firmware image on
-the computer; `source/tools/test.py` checks the transmitter's safety rules with it. The emulator needs a full backup of a radio, or
+the computer; `source/tools/test.py` checks the transmitter's safety rules, the powers and the keys with it,
+`cable.py` reading and writing, and `sounds.py` the beeps. The emulator needs a full backup of a radio, or
 a stand-in with calibration values at 0x2200 and channels at 0x8000 of the 4 MB file. `tools/check_page.py` checks that this page
 belongs to the current version.
 
