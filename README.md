@@ -4,9 +4,10 @@
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
-> **Test version.** Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, spectrum and scan have worked on one real radio;
-> every version is tested in an emulator. Make the full backup first: it brings the old firmware back. Try receiving first, then
-> transmit briefly on low power into a dummy load or a good antenna.
+> **How far it is tested.** v2.5 runs on one real radio, and everything seems to work there. Receiving, transmitting on 2 m, 1.25 m and
+> 70 cm, FM radio, RDS, scan and the themes were tried one by one; VOX and the recorder weren't. Every version is tested in an
+> emulator. Make the full backup first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a
+> dummy load or a good antenna.
 
 ![Start picture, receiving, spectrum, channel list, weather radio, FM radio, key list and menu](images/screens.png)
 
@@ -107,7 +108,7 @@ All settings are in the radio's menu and in KITSUNE CPS, with the same names.
 | 1.25 m | up to 0.24 W on any of them: the radio has no power stage for this band | | |
 
 Low is 1 W, Medium half of High, and High all the radio has, as on every MIKA and KITSUNE radio. Nothing else can be chosen. Bold is
-measured on one radio with a full battery. Low and Medium are calculated from measurements and wait for a meter.
+measured on one radio with a full battery. Low and Medium are calculated from measurements.
 GMRS channels 8 to 14 (467.5625 to 467.7125 MHz) always transmit narrow and stay under half a watt, 0.29 to 0.3 W measured, as FCC
 95.1767 asks.
 
@@ -134,10 +135,17 @@ Transmit only where you are licensed to.
 ## Build
 
 `source/build.sh` makes the same file as in `firmware/`, byte for byte, with clang 18. `source/emulator` runs a firmware image on
-the computer; `source/tools/test.py` checks the transmitter's safety rules, the powers and the keys with it,
-`cable.py` reading and writing, and `sounds.py` the beeps. The emulator needs a full backup of a radio, or
-a stand-in with calibration values at 0x2200 and channels at 0x8000 of the 4 MB file. `tools/check_page.py` checks that this page
-belongs to the current version.
+the computer; `source/tools/test.py` checks the transmitter's safety rules, the powers and the keys with it, `cable.py` reading and
+writing, and `sounds.py` the beeps (it also needs the firmware file of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
+
+```
+gcc -O2 -w -o emu752 source/emulator/emu752.c -lm
+python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.5_RT-752.bin
+python3 source/tools/test.py ./emu752 mcu.bin spi.bin
+python3 source/tools/cable.py ./emu752 mcu.bin spi.bin
+```
+
+`tools/check_page.py` checks that this page belongs to the current version.
 
 ## The other radios
 

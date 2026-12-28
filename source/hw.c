@@ -485,6 +485,7 @@ __attribute__((section(".isr"), used)) static void (*const vectors[48])(void) = 
 __attribute__((used)) void *memcpy(void *d, const void *s, size_t n) { u8 *a = d; const u8 *b = s; while (n--) { *a++ = *b++; __asm volatile(""); } return d; }
 __attribute__((used)) void *memset(void *d, int c, size_t n) { u8 *a = d; while (n--) { *a++ = c; __asm volatile(""); } return d; }
 int memcmp(const void *a, const void *b, size_t n) { const u8 *x = a, *y = b; for (; n--; x++, y++) if (*x != *y) return *x - *y; return 0; }
+uint64_t udm(u32 n, u32 d), sdm(s32 n, s32 d);	/* called by the compiler's division, see below */
 __attribute__((used)) uint64_t udm(u32 n, u32 d)
 {
 	u32 q = 0, r = 0;

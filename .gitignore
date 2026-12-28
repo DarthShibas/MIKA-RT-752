@@ -4,3 +4,4 @@ source/MIKA_*.bin
 *.img
 *.la199
 *backup*
+__pycache__/

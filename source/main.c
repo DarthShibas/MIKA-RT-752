@@ -19,7 +19,10 @@ typedef struct {
 	u16 seq;
 	u8 v[26];
 	u16 ch[2];	/* channel number, 0-998: both sides use the same list */
-	u8 mr[2], side, fresh, wx, rev;	/* channel mode, selected side, first start, weather channel, 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5: the station list, 5 since v1.9: the settings all radios share, 6 since v2.0: the lamp while scanning, 7 since v2.2: the startup beep, 8 since v2.5: "Allow" in the menu */
+	u8 mr[2], side, fresh, wx;	/* channel mode, selected side, first start, weather channel */
+	/* What these settings know, for updates and for KITSUNE CPS: 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5 (the station list), 5 since
+	 * v1.9 (the settings all radios share), 6 since v2.0 (scan lamp), 7 since v2.2 (startup beep), 8 since v2.5 ("Allow" in the menu) */
+	u8 rev;
 	Chan vfo[2];
 	char dtmf[18];
 	u8 k[24];	/* what the buttons do */
@@ -723,7 +726,7 @@ static void sideBody(int s)
 	const Chan *k = cc(s);
 	int y = CARD(s);
 	bool sel = s == set.side, tx = txOn && act == s, rx = rxOpen && act == s && !txOn;
-	u16 dim = mix(th[s ? T_LOW : T_UP], th[T_INK], 2, 3);
+	u16 soft = mix(th[s ? T_LOW : T_UP], th[T_INK], 2, 3);
 	setBg(y, 57, s ? T_LOW : T_UP);
 	box(0, y, 160, 4);
 	fill(0, y, 3, 57, tx ? RED : rx ? GREEN : sel ? th[T_ACC] : bg.hi);
@@ -737,7 +740,7 @@ static void sideBody(int s)
 	str(b, tx ? "TX" : rx ? "RX" : "");
 	text(&FM, 154 - width(&FM, b), y + 2, b, tx ? RED : GREEN, tx ? RED : GREEN);
 	/* frequency */
-	u16 d1 = tx ? RED : rx ? GREEN : sel ? th[T_DIG + 1] : dim, d2 = tx ? RED : rx ? GREEN : sel ? th[T_DIG] : dim;
+	u16 d1 = tx ? RED : rx ? GREEN : sel ? th[T_DIG + 1] : soft, d2 = tx ? RED : rx ? GREEN : sel ? th[T_DIG] : soft;
 	if (typedN && sel) {
 		for (int i = 0; i < typedN; i++) b[i] = typed[i];
 		b[typedN] = 0;
@@ -755,15 +758,15 @@ static void sideBody(int s)
 	/* small signs at the right end */
 	p = b;
 	int yy = y + 19;
-	field(&FS, 134, yy, 21, isAm(k) ? "AM" : k->wide ? "FM" : "NFM", dim, true);
-	if (k->rxt != 0xFFFF || k->txt != 0xFFFF) field(&FS, 134, yy + 10, 21, isDcs(k->txt != 0xFFFF ? k->txt : k->rxt) ? "DCS" : "CT", dim, true);
+	field(&FS, 134, yy, 21, isAm(k) ? "AM" : k->wide ? "FM" : "NFM", soft, true);
+	if (k->rxt != 0xFFFF || k->txt != 0xFFFF) field(&FS, 134, yy + 10, 21, isDcs(k->txt != 0xFFFF ? k->txt : k->rxt) ? "DCS" : "CT", soft, true);
 	/* last line: meter, power, shift */
 	box(3, y + 45, 157, 12);
 	const char *why = txStop(s);
 	str(b, k->tx > k->rx ? "+" : k->tx < k->rx ? "-" : "");
 	field(&FS, 104, y + 43, 10, b, th[T_ACC], true);
 	static const char *const pn[] = { "LOW", "MED", "HIGH", "LOW" };
-	field(&FS, 117, y + 43, 38, rx ? "" : why ? "RX only" : pn[txPower(k)], why ? GRAY : txPower(k) == 2 ? th[T_ACC] : dim, true);
+	field(&FS, 117, y + 43, 38, rx ? "" : why ? "RX only" : pn[txPower(k)], why ? GRAY : txPower(k) == 2 ? th[T_ACC] : soft, true);
 }
 static void drawNote(void)
 {
@@ -2136,21 +2139,21 @@ static void drawPage(void)
 			if (any) text(&FS, 146 - width(&FS, c), 73, c, th[T_ACC], th[T_ACC]);
 		}
 		if (rds.rt[0] && fmPlay) {	/* the text, broken between words */
-			const char *t = rds.rt;
-			for (int y = 86; y < 110 && *t; y += 12) {
+			const char *q = rds.rt;
+			for (int y = 86; y < 110 && *q; y += 12) {
 				int n = 0, cut = 0;
-				while (*t == ' ') t++;
-				while (t[n] && n < 39) {
-					b[n] = t[n];
+				while (*q == ' ') q++;
+				while (q[n] && n < 39) {
+					b[n] = q[n];
 					b[n + 1] = 0;
 					if (width(&FS, b) > 134) break;
 					n++;
-					if (!t[n] || t[n] == ' ') cut = n;
+					if (!q[n] || q[n] == ' ') cut = n;
 				}
 				if (!cut) cut = n;
 				b[cut] = 0;
 				text(&FS, 14, y, b, th[T_NAME], th[T_NAME]);
-				t += cut;
+				q += cut;
 			}
 		} else {
 			static const char *const pt[32] = { "", "News", "Information", "Sports", "Talk", "Rock", "Classic Rock", "Adult Hits", "Soft Rock", "Top 40", "Country", "Oldies", "Soft", "Nostalgia", "Jazz", "Classical", "Rhythm and Blues", "Soft R&B", "Foreign Language", "Religious Music", "Religious Talk", "Personality", "Public", "College", "Spanish Talk", "Spanish Music", "Hip Hop", "", "", "Weather", "Emergency Test", "EMERGENCY" };
@@ -2744,7 +2747,7 @@ static void link(bool update)
 	for (int i = 0; i < 256; i++) lInv[kCode[i]] = i;
 	HI(LED_RX); HI(LED_TX);
 	if (update) LO(LED_RX);
-	u32 heard = ms;
+	u32 last = ms;
 	bool said = !update;
 	rxn = 0; rxp = lb; rxMax = 1100;
 	if (said) { lhead("\x5a\x33\x75\x69\xca\xbb"); }
@@ -2752,7 +2755,7 @@ static void link(bool update)
 		feed();
 		if (rxn && ms - rxt > 150) rxn = 0;	/* a packet that never ends */
 		if (!said && keyNow == KEXIT) { while (keyNow != KNONE) feed(); wait(50); reboot(); }
-		if (ms - heard > (said ? 20000 : 180000)) reboot();
+		if (ms - last > (said ? 20000 : 180000)) reboot();
 		if (rxn < 7) continue;
 		u8 op = lb[2] - kRandom[(u8)(lb[0] + 1)];
 		u32 want = op == 0x46 ? 17 : op == 0x45 ? 13 : 7;
@@ -2784,7 +2787,7 @@ static void link(bool update)
 			lend();	/* ten bytes: programs wait for all of them */
 		} else continue;
 		said = true;
-		heard = ms;
+		last = ms;
 	}
 }
 static void cable(void)	/* a computer says hello: a seed, then six bytes hidden with the table */
