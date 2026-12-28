@@ -16,8 +16,8 @@ An update isn't finished until GitHub shows it. With **every** change that reach
 4. Take new pictures from the released firmware if a screen has changed. Then set `pictures` in `tools/page.json`.
 5. `python3 tools/check_page.py` must say ok.
 6. Fetch first, because other chats push here too, and keep their changes. Then push to `main`.
-7. If the radio is in KITSUNE CPS, its firmware goes there too: in KITSUNE-RT-4D run `cps/release_firmware.py` with the file and what is new,
-   and push. **No new version of the program for that**; only when a page, a setting or a text of the program has to change: `cps/release.py`
+7. If the radio is in KITSUNE CPS, its firmware goes there too: in KITSUNE-Amateur-Radio-CPS run `cps/release_firmware.py` with the file and what is
+   new, and push. **No new version of the program for that**; only when a page, a setting or a text of the program has to change: `cps/release.py`
    first, then the firmware with `--cps` and that version. The tables on that page are brought up to date.
 
 Order of the page: icon, title with the version, what it is and that it is unofficial, how far it is tested, pictures, **Highlights** with
@@ -40,6 +40,13 @@ transmits**, **What it can't do**, **Build**, **The other radios**, **License**.
   radio doesn't make one of them, the line stays and says so
 - **Every setting and button is in KITSUNE CPS too**, with the same name
 - Where a radio can't do one of these, its page says so
+
+## Working with the owner
+
+- **Don't ask for power measurements** on the radios we have (decided December 27, 2026): RT-4D, RT-890, RT-752, UV60D, UV-13 Pro. The powers
+  stay as they are. What wasn't measured stays marked as calculated on the pages. Other tests are fine
+- A new radio gets basic tests
+- One radio at a time. Don't start on another one, or bring one up, until the owner says so
 
 ## Always
 
