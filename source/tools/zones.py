@@ -17,7 +17,7 @@ def run(s, script):  # what the radio's memory and its settings are afterwards
 def ok(t, c, x=""): global bad; bad += not c; print("ok  " if c else "BAD ", t, "" if c else x, flush=True)
 pick = lambda z: MENU + keys("16") + MENU + DOWN * z + MENU + SHUT; own = lambda n: MENU + keys("14") + MENU + DOWN * n + MENU + SHUT  # n lines down from where the list starts
 Z = [0, 1, 0x12, 0x21, 2, 0x0B, 0x33, 0]; r = run(memory(Z), "")
-ok("switched on: nothing is changed, and the CPS sees that each side has a zone", r["z"] == Z and r["rev"] == 10 and r["zone"] == [0, 0] and r["ok"], (r["z"], r["rev"], r["zone"]))
+ok("switched on: nothing is changed, and the CPS sees that each side has a zone", r["z"] == Z and r["rev"] == 11 and r["zone"] == [0, 0] and r["ok"], (r["z"], r["rev"], r["zone"]))
 r = run(memory(Z), pick(2)); ok("zone 2 for A: only A goes there", r["zone"] == [2, 0] and r["ch"] == [2, 249] or r["ch"] == [2, 0] and r["zone"] == [2, 0], (r["zone"], r["ch"])); two = r["s"]; B0 = r["ch"][1]
 r = run(two, AB + pick(1)); ok("zone 1 for B: A stays in zone 2", r["zone"] == [2, 1] and r["ch"] == [2, 1], (r["zone"], r["ch"])); both = r["s"]
 seen = [run(two, UP * n)["ch"][0] for n in range(1, 4)]; ok("Up stays in the zone of A, also for channels with two", seen == [3, 4, 2], seen)
@@ -39,7 +39,7 @@ def older(s, rev=9, b=0):
         for x in s[a:a + 148]: c = ((c << 1 | c >> 15) + x) & 0xFFFF
         s[a + 148:a + 150] = bytes([c & 255, c >> 8])
     return bytes(s)
-r = run(older(two), ""); ok("updated from v2.7: both sides are in the zone it had", r["zone"] == [2, 2] and r["ch"] == [2, 2] and r["rev"] == 10, (r["zone"], r["ch"], r["rev"]))
+r = run(older(two), ""); ok("updated from v2.7: both sides are in the zone it had", r["zone"] == [2, 2] and r["ch"] == [2, 2] and r["rev"] == 11, (r["zone"], r["ch"], r["rev"]))
 r = run(older(both, 10, 77), UP); ok("a zone that can't be: All channels", r["zone"] == [2, 0], r["zone"])
 # the zones of a channel
 one = memory([0, 1, 0]); r = run(one, own(1)); ok("put in a zone", r["z"][0] == 2, r["z"])

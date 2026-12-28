@@ -28,9 +28,12 @@ static void sfend(void){if(sfcmd==0x20&&sfn>=4)sfbusy=T()+sfslow;if(sfcmd==2&&sf
   if(tracespi&&sfcmd==3)printf("SF read %06x n=%d pc=%05x lr=%05x\n",sfaddr,sfn-4,curpc&0xfffff,R[14]&0xfffff);sfn=0;sfcmd=0;}
 static u8 sfbyte(u8 b){u8 r=0xff;int k=sfn++;if(k==0){sfcmd=b;sfaddr=0;sfpn=0;if(b==6)sfwel=1;}else if(sfcmd==5)r=(sfwel?2:0)|(T()<sfbusy);else if(sfcmd==0x9f)r=k==1?0xef:k==2?0x40:0x16;else if(k<=3)sfaddr=sfaddr<<8|b;else if(sfcmd==3)r=sf[(sfaddr+k-4)&0x3fffff];else if(sfcmd==2&&sfpn<256)sfpg[sfpn++]=b;return r;}
 static long other,lpix;static u16 lcd[256][256];static int lcmd,lcnt,lx,ly,lx0,lx1,ly0=0,ly1=127,mad=0x60;static u32 lsh;static bool lcdon;static u16 lpar[4];
+/* Flicker: a pixel that showed a color for less than 120 ms before it got another one. back: it got the one from before again */
+static double flt[256][256];static u16 flp[256][256];static long flick,flback;static int fly0=999,fly1=-1;
+static void flickpx(int y,int x,u16 v){u16 o=lcd[y][x];if(v==o)return;double t=T();if(flt[y][x]>0&&t-flt[y][x]<120){flick++;if(v==flp[y][x])flback++;if(y<fly0)fly0=y;if(y>fly1)fly1=y;}flp[y][x]=o;flt[y][x]=t;}
 static void lcdbyte(u8 b,int dc){if(!dc){lcmd=b;lcnt=0;if(b==0x29)lcdon=1;if(b==0x28)lcdon=0;if(b==0x2c){lx=lx0;ly=ly0;}return;}
  lsh=lsh<<8|b;lcnt++;if(lcmd==0x36)mad=b;if(lcmd==0x2a){if(lcnt==2)lx0=lsh&0xffff;if(lcnt==4)lx1=lsh&0xffff;}if(lcmd==0x2b){if(lcnt==2)ly0=lsh&0xffff;if(lcnt==4)ly1=lsh&0xffff;}
- if(lcmd==0x2c&&!(lcnt&1)){lcd[ly&255][lx&255]=lsh;lpix++;if(++lx>lx1){lx=lx0;if(++ly>ly1)ly=ly0;}}}
+ if(lcmd==0x2c&&!(lcnt&1)){flickpx(ly&255,lx&255,lsh);lcd[ly&255][lx&255]=lsh;lpix++;if(++lx>lx1){lx=lx0;if(++ly>ly1)ly=ly0;}}}
 static void shot(const char*f){FILE*o=fopen(f,"wb");int S=3;fprintf(o,"P6\n%d %d\n255\n",160*S,128*S);for(int y=0;y<128*S;y++)for(int x=0;x<160*S;x++){u16 v=lcd[y/S][x/S];fputc((v>>11)*255/31,o);fputc((v>>5&63)*255/63,o);fputc((v&31)*255/31,o);}fclose(o);}
 
 static void spibyte(u32 v){spin++;if(!(P[1].odt>>6&1))spirx=sfbyte(v);else{spirx=0xff;other++;if(!(P[1].odt>>2&1))lcdbyte(v,P[1].odt>>10&1);if(tracespi&&other<400)printf("SPI %02x PB2=%d PB10=%d PB11=%d pc=%05x lr=%05x t=%.2f\n",v,P[1].odt>>2&1,P[1].odt>>10&1,P[1].odt>>11&1,curpc&0xfffff,R[14]&0xfffff,T());}}

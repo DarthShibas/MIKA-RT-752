@@ -1,16 +1,15 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.8 for the Radtel RT-752
+# MIKA v2.9 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
 **This is a personal project.** Anyone is welcome to use it, at their own risk.
 
-> **How far it is tested.** v2.7 runs on one real radio: it was installed, read and written there, and the list SHTF 200
-> went in as a zone. The zone for each side and the new menu of v2.8 have run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
-> 70 cm, FM radio, RDS, scan and the themes were tried one by one; VOX and the recorder weren't. Every version is tested in an
-> emulator. Make the full backup first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a
-> dummy load or a good antenna.
+> **How far it is tested.** v2.8 runs on one real radio: the zone for each side, the new menu, the recorder and the vibration worked there.
+> What is new in v2.9 has run in an emulator. Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, scan and the themes were
+> tried on the real radio one by one; VOX wasn't. Every version is tested in an emulator. Make the full backup first: it brings the old
+> firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start picture, main screen with a zone on A and on B, receiving, channel list, the menu with its groups, settings and choices, spectrum, weather radio, FM radio and key list](images/screens.png)
 
@@ -51,24 +50,20 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - Each channel can be set to receive only, or to receive and transmit, on the radio and in KITSUNE CPS
 - The radio starts in the zones you chose last. Typing a channel number works outside them too
 - Scan goes on after the signal, after 5 seconds, or stays. UP and DOWN go on in that direction, EXIT ends it where it is
-- Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels, vibration
+- Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels
+- Vibration when a signal comes, for half a second, one or two seconds, and at every stop of the scan
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.8
+## New in v2.9
 
-- **A and B have a zone each,** such as LOCAL on A and SHTF on B. Hold yellow right, or go to menu 16, for the zone of the side in use: the
-  screen says Zone A or Zone B. UP, DOWN, the channel list and the scan stay in the zone of their side. After the update both start in the
-  zone you had
-- **The name of the zone is on each side** of the main screen, and All channels when none is chosen. While a side receives or transmits, its
-  meter is there. A plus means that the channel is in another zone too. It is dimmed on a channel outside the zone
-- **New menu, in groups:** Channel, Receiving, Transmitting, Sounds, Screen, Buttons, About. Larger letters, and the setting you are on shows
-  its value just as large
-- **Lists of choices:** MENU shows all there is to choose, with a mark at the one that is set. UP and DOWN go through them, MENU takes one, EXIT
-  leaves it as it was. Settings with only On and Off change at once
-- **Tones can be typed:** 885 for 88.5 Hz, 023 for D023N. The zones of a channel are a list to tick
-- The numbers of the settings are the same as before. Typing one in the menu goes straight to it. Yellow left and right turn a page in the lists,
-  held EXIT closes the menu
-- KITSUNE CPS 2.92 has a zone for each side on its Settings page. An older one sets only the zone of A
+- **Vibrates at every stop of the scan,** and for every other channel a signal comes in on. Before, five seconds had to pass without any signal,
+  so the scan often stopped on a busy channel without it
+- **Vibrates longer,** and you choose how long: half a second, 1 or 2 seconds, in menu 33 or in KITSUNE CPS 2.94. Choosing one lets you feel it.
+  Before it was 0.3 seconds. If it was on, it is 1 second after the update
+- On one channel, a signal that breaks up still vibrates once, until it was quiet for five seconds. Transmitting stops the vibration at once
+- **The list of recordings doesn't flicker any more.** While one played, the whole screen was drawn anew every second; now it is only the time
+- **Every other screen was checked for flicker** in the emulator. Lists (channels, zones, last heard, held keys), weather radio, copy frequency,
+  DTMF code, channel name and a new band in the spectrum had some, and are drawn in one go now
 - Tested in an emulator, not on a real radio yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
@@ -79,7 +74,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
    just switched on. Switched on normally, MIKA refuses an update.
-4. Choose **Install MIKA v2.8**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.9**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -152,11 +147,12 @@ Transmit only where you are licensed to.
 
 `source/build.sh` makes the same file as in `firmware/`, byte for byte, with clang 18. `source/emulator` runs a firmware image on
 the computer; `source/tools/test.py` checks the transmitter's safety rules, the powers and the keys with it, `cable.py` reading and
-writing, `zones.py` the zones, `menu.py` the menu, and `sounds.py` the beeps (it also needs the firmware file of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
+writing, `zones.py` the zones, `menu.py` the menu, `flicker.py` every screen for flicker, and `sounds.py` the beeps (it also needs the firmware file
+of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
 
 ```
 gcc -O2 -w -o emu752 source/emulator/emu752.c -lm
-python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.8_RT-752.bin
+python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.9_RT-752.bin
 python3 source/tools/test.py ./emu752 mcu.bin spi.bin
 python3 source/tools/cable.py ./emu752 mcu.bin spi.bin
 ```

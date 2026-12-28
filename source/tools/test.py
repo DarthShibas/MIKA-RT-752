@@ -26,7 +26,7 @@ def run(name, script, check, motor=False):
 B = "run 3500\n"
 P = "mat 5 2 %d 700\n"
 SHUT = "mat 3 3 1600 300\n"  # EXIT held: the menu closes from anywhere
-ONOFF = "09 13 18 19 20 21 24 29 30 31 32 33 35 43".split()  # these change at once with MENU, the others have a list of choices
+ONOFF = "09 13 18 19 20 21 24 29 30 31 32 35 43".split()  # these change at once with MENU, the others have a list of choices
 def menu(n, down): return "mat 3 0 90 200\n" + keys(n) + "mat 3 0 90 200\n" + ("mat 3 0 90 200\n" * (down - 1) if n in ONOFF else "mat 2 1 90 150\n" * down + "mat 3 0 90 200\n") + SHUT
 VFO = "mat 4 3 100 300\n"  # the # key
 def keys(s): return "".join("mat %d %d 90 160\n" % dict(zip("4560123789", [(0,0),(0,1),(0,2),(0,3),(1,0),(1,1),(1,2),(4,0),(4,1),(4,2)]))[c] for c in s)
@@ -73,9 +73,9 @@ run("next to a GMRS channel stays silent", B + VFO + keys("462570") + P % 400, l
 run("between ham and GMRS stays silent", B + VFO + keys("455000") + P % 400, lambda r: r["on"] == 0)
 run("an empty battery stays silent", "adc 8 2300\n" + B + P % 400, lambda r: r["on"] == 0)
 run("beeps wait for the amplifier", B + "mat 3 0 90 300\n", lambda r: re.search(r"PC15=1.*t=([\d.]+)[\s\S]*?TIM 12c34=[1-9a-f]\w*.*t=([\d.]+)", r["text"][r["text"].rfind("PC15=1", 0, r["text"].rfind("TIM 12c34")):] or "") is not None)
-def buzz(r):  # on for about 0.3 s, once, and never together with the transmitter
+def buzz(r):  # how long the motor was on, each time since MARK. False: it is still on, or it was on together with the transmitter
     on, t0, tx, L = False, 0, False, []
-    for l in r["text"].splitlines():
+    for l in r["text"].split("MARK")[-1].splitlines():
         m = re.match(r"BKW (30|33)=(\w+) t=([\d.]+)", l)
         if not m: continue
         v, t = int(m[2], 16), float(m[3])
@@ -83,13 +83,20 @@ def buzz(r):  # on for about 0.3 s, once, and never together with the transmitte
         elif bool(v & 8) != on:
             on = not on
             if on: t0 = t
-            else: L.append(t - t0)
+            else: L.append(round(t - t0))
         if on and tx: return False
-    return not on and L and all(150 < x < 450 for x in L) and L
-ME = "mat 3 0 90 200\n"
-VIB = menu("33", 1) + "run 6000\n"
-run("vibrates once when a signal comes", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 3000\nsig 0 0 0\nrun 1000\nsig 44600000 150 0\nrun 1500\n", lambda r: buzz(r) and len(buzz(r)) == 1, True)
-run("transmitting stops the vibration", B + "mat 2 2 90 200\n" + VIB + "sig 44600000 150 0\nrun 60\n" + P % 600, lambda r: r["on"] == 1 and off(r) and (buzz(r) is not False or not re.search("BKW 33=\\w*[89a-f] ", r["text"])), True)
+    return not on and L
+near = lambda L, *w: L is not False and len(L) == len(w) and all(-20 < a - b < 150 for a, b in zip(L, w))
+VIB = lambda n: menu("33", n) + "run 6000\necho MARK\n"
+UHF = B + "mat 2 2 90 200\n"; CALL_ON, CALL_OFF = "sig 44600000 150 0\n", "sig 0 0 0\n"
+for n, t in ((1, 500), (2, 1000), (3, 2000)): run("vibrates when a signal comes, choice %d" % n, UHF + VIB(n) + CALL_ON + "run 3000\n", lambda r: near(buzz(r), t), True)
+run("and when it is chosen, to feel it", UHF + "echo MARK\n" + menu("33", 2) + "run 3000\n", lambda r: near(buzz(r), 1000), True)
+run("off: it doesn't", UHF + CALL_ON + "run 3000\n", lambda r: buzz(r) == [])
+run("a signal that breaks up: once", UHF + VIB(1) + (CALL_ON + "run 900\n" + CALL_OFF + "run 1000\n") * 4 + "run 1000\n", lambda r: near(buzz(r), 500), True)
+run("after five quiet seconds again", UHF + VIB(1) + (CALL_ON + "run 900\n" + CALL_OFF + "run 6000\n") * 2, lambda r: near(buzz(r), 500, 500), True)
+run("transmitting stops the vibration", UHF + VIB(3) + CALL_ON + "run 900\n" + CALL_OFF + P % 600, lambda r: r["on"] == 1 and off(r) and buzz(r) is not False and len(buzz(r)) == 1 and buzz(r)[0] < 1200, True)
+run("the spectrum stops it", UHF + VIB(3) + CALL_ON + "run 700\n" + CALL_OFF + "mat 5 3 900 3000\n", lambda r: buzz(r) is not False and len(buzz(r)) == 1 and buzz(r)[0] < 1700, True)
+run("VOX doesn't take the motor for a voice", UHF + menu("41", 3) + VIB(3) + CALL_ON + "run 300\n" + CALL_OFF + "run 700\nvoice 1\nrun 800\nvoice 0\nrun 2000\n", lambda r: r["on"] == 0 and near(buzz(r), 2000), True)
 run("automatic shift stays in the amateur bands", B + VFO + keys("146940") + P % 400, lambda r: r["on"] == 1 and off(r) and re.search(r"BKW 38=4c10", r["text"]) is not None)
 FM = "fmst 903\nfmst 983\n" + B + "mat 0 3 1000 1500\n"
 fm = lambda r: re.findall(r"^FM (\w\w=\w+)", r["text"], re.M)
@@ -225,6 +232,11 @@ CLICK = {1: "in C14 0\nrun 20\nin C13 0\nrun 20\nrun 60\n", -1: "in C13 0\nrun 2
 blink = lambda r: len(re.findall(r"^PA14=0", r["text"].split("MARK")[-1], re.M))
 run("the lamp flashes while scanning", B + "mat 1 0 900 1500\necho MARK\nrun 2560\n", lambda r: r["on"] == 0 and blink(r) >= 9)
 run("and not when it is switched off", B + menu("30", 1) + "mat 1 0 900 1500\necho MARK\nrun 2560\n", lambda r: r["on"] == 0 and blink(r) == 0)
+SV = "echo A\n" + B + VIB(1).replace("run 6000\n", "run 1500\n") + "mat 1 3 90 %d\n"
+on = lambda ch, t: "sig %d 150 0\nrun %d\n" % (15000000 + 2500 * (ch - 1), t)
+run("vibrates at every stop of the scan, also soon after the last one", SV % 300 + on(6, 2500) + on(9, 4500) + on(14, 4500) + on(18, 4500), lambda r: near(buzz(r), 500, 500, 500, 500), True)
+run("also when it comes back to the same channel", SV % 300 + on(6, 2500) + "sig 0 0 0\nrun 2600\n" + on(6, 7000), lambda r: near(buzz(r), 500, 500), True)
+run("UP goes on to the next station: it vibrates there", "also 15012500 150\nalso 15020000 150\n" + SV % 3000 + "mat 2 2 90 3000\n", lambda r: near(buzz(r), 500, 500), True)
 run("scan stays on the signal", SCAN + "run 2000\n", lambda r: tuned(r) in ([], [10]) and heard(r))
 run("UP goes on from it", SCAN + "mat 2 2 90 600\n", lambda r: tuned(r)[:5] == [11, 12, 13, 14, 15])
 run("DOWN goes on the other way", SCAN + "mat 3 1 90 600\n", lambda r: tuned(r)[:5] == [9, 8, 7, 6, 5])

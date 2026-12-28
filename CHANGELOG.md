@@ -2,6 +2,18 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.9
+
+- **Vibrates at every stop of the scan,** and for every other channel a signal comes in on. Before, five seconds had to pass without any signal,
+  so the scan often stopped on a busy channel without it
+- **Vibrates longer,** and you choose how long: half a second, 1 or 2 seconds, in menu 33 or in KITSUNE CPS 2.94. Choosing one lets you feel it.
+  Before it was 0.3 seconds. If it was on, it is 1 second after the update
+- On one channel, a signal that breaks up still vibrates once, until it was quiet for five seconds. Transmitting stops the vibration at once
+- **The list of recordings doesn't flicker any more.** While one played, the whole screen was drawn anew every second; now it is only the time
+- **Every other screen was checked for flicker** in the emulator. Lists (channels, zones, last heard, held keys), weather radio, copy frequency,
+  DTMF code, channel name and a new band in the spectrum had some, and are drawn in one go now
+- Tested in an emulator, not on a real radio yet
+
 ## v2.8
 
 - **A and B have a zone each,** such as LOCAL on A and SHTF on B. Hold yellow right, or go to menu 16, for the zone of the side in use: the
@@ -17,7 +29,8 @@ Newest first. What the current version does as a whole is on the [front page](RE
 - The numbers of the settings are the same as before. Typing one in the menu goes straight to it. Yellow left and right turn a page in the lists,
   held EXIT closes the menu
 - KITSUNE CPS 2.92 has a zone for each side on its Settings page. An older one sets only the zone of A
-- Tested in an emulator, not on a real radio yet
+- Runs on a real radio: the zone for each side, the menu, the recorder and the vibration worked there. The vibration was short, and the scan
+  stopped on some channels without it
 
 ## v2.7
 

@@ -22,7 +22,7 @@ typedef struct {
 	u8 mr[2], side, fresh, wx;	/* channel mode, selected side, first start, weather channel */
 	/* What these settings know, for updates and for KITSUNE CPS: 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5 (the station list), 5 since
 	 * v1.9 (the settings all radios share), 6 since v2.0 (scan lamp), 7 since v2.2 (startup beep), 8 since v2.5 ("Allow" in the menu),
-	 * 9 since v2.7 (two zones for a channel), 10 since v2.8 (a zone for each side) */
+	 * 9 since v2.7 (two zones for a channel), 10 since v2.8 (a zone for each side), 11 since v2.9 (how long it vibrates) */
 	u8 rev;
 	u8 zoneB;	/* the zone of side B; the one of A is S_ZONE */
 	Chan vfo[2];
@@ -52,7 +52,7 @@ static u32 setDirty;
 static struct { u8 sec[4096]; } big __attribute__((aligned(4)));	/* one flash sector */
 
 static const u32 steps[] = { 250, 500, 625, 833, 1000, 1250, 2500, 5000, 10000, 100000 };	/* 10 Hz */
-static const u8 limits[S_ALL] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1, NZONE, 2, 1, 1, 5, 4, 1, 3 };
+static const u8 limits[S_ALL] = { 9, 9, 1, 11, 6, 1, 6, 1, NACT - 1, NACT - 1, 1, 1, 4, 1, 1, 4, 3, 1, 1, 4, 1, 1, NZONE, 2, 3, 1, 5, 4, 1, 3 };
 /* The buttons as they come, the same on all MIKA and KITSUNE radios: 0 FM, 1 scan, 2 A/B, 3 channels or VFO, 4 copy, 5 weather, 6 power,
  * 7 VOX, 8 reverse, 9 last heard; upper side key power, held spectrum; lower side key weather, held monitor */
 static const u8 keyDef[H_N] = { 20, 2, 6, 16, 10, 12, 5, 22, 13, 11, 3, 1, 13, 19, 14, 20, 2, 6, 16, 9 };
@@ -246,12 +246,21 @@ static void say(const char *s) { note = s; noteAt = ms; redraw = true; }
  * 0x08 the vibration motor: always off again after a moment, and never on while transmitting */
 static u8 motor;
 static u16 pinsNow;
-static u32 motorAt;
+static u32 motorEnd;
 enum { P_NONE, P_QUICK, P_LIST, P_HEARD, P_WX, P_COPY, P_DTMF, P_NAME, P_FM, P_ZONE, P_REC };
 static u8 page;
 static void fmStop(void);
 static bool fmPlay;	/* the FM broadcast chip is on the speaker: 0x02 low */
+static u32 vibF;	/* the frequency it has vibrated for */
 static void rfPins(u16 v) { pinsNow = v; v |= motor; if (fmPlay) v &= ~2; if (v != gpioRf) { gpioRf = v; rfWrite(0x33, 0x100 | v); } }
+static void still(void) { if (motor) { motor = 0; rfPins(pinsNow); } }
+static void buzz(void)	/* as long as chosen: half a second, one, two */
+{
+	if (!set.v[S_VIB]) return;
+	motor = 8;
+	motorEnd = ms + (250u << set.v[S_VIB]);
+	rfPins(pinsNow);
+}
 static bool isAm(const Chan *k) { return k->am == 2 || (!k->am && k->rx >= 10800000 && k->rx < 13700000); }
 /* FCC 95.1767: the channels between the main ones are for 5 watts at 462 MHz and for half a watt, narrow, at 467 MHz */
 static bool between(u32 f) { return gmrs(f) && (f - 46255000) % 2500; }
@@ -446,7 +455,7 @@ static bool txBegin(int s)
 	txOn = true;
 	txStart = ms;
 	bool vhf = k->tx < 30000000;
-	motor = 0;
+	motor = 0;	/* never together with the transmitter */
 	LO(LED_TX);
 	rfPins(0x32);
 	rfWrite(0x43, k->wide && txPower(k) != 3 ? 0x3028 : 0x3048);
@@ -996,9 +1005,21 @@ static void specPick(int c)
 	specBar(c);
 }
 static void specTune(void) { mute(); rfWrite(0x7E, 0xB03E); rfPins(specF < 30000000 ? 0x22 : 0x12); rfWrite(0x43, bands[bandNo].wide ? 0x3028 : 0x3048); }
+static void specFrame(int x)	/* all but the picture itself */
+{
+	(void)x;
+	char b[24];
+	const Band *d = &bands[bandNo];
+	setBg(0, 14, T_ST); box(0, 0, 160, 14);
+	text(&FS, 4, 2, d->name, th[T_ACC], th[T_ACC]);
+	setBg(14, 114, T_UP); box(0, 14, 160, 114);
+	freq(b, d->from, 3); text(&FS, 2, 14, b, th[T_INK], th[T_INK]);
+	freq(b, d->to, 3); text(&FS, 158 - width(&FS, b), 14, b, th[T_INK], th[T_INK]);
+	text(&FS, 4, 116, "2/5 band  6/9 level  MENU take", th[T_NAME], th[T_NAME]);
+	specRead();
+}
 static void specStart(void)
 {
-	char b[24];
 	const Band *d = &bands[bandNo];
 	restart = held = listen = false;
 	specAm = d->am;
@@ -1010,13 +1031,7 @@ static void specStart(void)
 	specAt = 0;
 	specF = d->from;
 	specTune();
-	setBg(0, 14, T_ST); box(0, 0, 160, 14);
-	text(&FS, 4, 2, d->name, th[T_ACC], th[T_ACC]);
-	setBg(14, 114, T_UP); box(0, 14, 160, 114);
-	freq(b, d->from, 3); text(&FS, 2, 14, b, th[T_INK], th[T_INK]);
-	freq(b, d->to, 3); text(&FS, 158 - width(&FS, b), 14, b, th[T_INK], th[T_INK]);
-	text(&FS, 4, 116, "2/5 band  6/9 level  MENU take", th[T_NAME], th[T_NAME]);
-	specRead();
+	banded(specFrame, 0, 0, 128);
 	settle();
 	passes = specPts > 160 ? 1 + (u32)specPts * ((falls ? 5 : dwell) + 1) / 3000 : 1;	/* wide bands: a part of the steps in each sweep */
 }
@@ -1165,6 +1180,7 @@ static void specOpen(void)
 	for (int i = 0; i < NBAND; i++) if (f >= bands[i].from && f <= bands[i].to) bandNo = i;
 	scanning = monitor = reverse = false;
 	recStop();
+	still();
 	rfRx(s);
 	mute();
 	specOn = restart = true;
@@ -1339,6 +1355,7 @@ static void playFill(void)
 static void playStart(u32 s)
 {
 	if (!recRead(s, &pHead)) return;
+	still();
 	mute();
 	pSec = s;
 	pPos = 0;
@@ -1364,12 +1381,14 @@ static void playStop(void)
 	redraw = true;
 	if (!txOn) rfRx(set.side);
 }
+static void listDraw(bool all);
 static void playTask(void)
 {
 	static u32 at;
+	u32 t = (ms - playAt) / 1000;
 	playFill();
 	if (!pMore && aIn == aOut) { wait(60); playStop(); return; }
-	if (ms - at > 1000) { at = ms; redraw = true; }
+	if (t != at) { at = t; if (page == P_REC && !redraw) listDraw(false); }	/* only its line: the time */
 }
 
 /* ================= menu ================= */
@@ -1456,6 +1475,7 @@ static SMALL void mText(char *p, int i, s32 v)
 	static const char *const sh[] = { "None", "+0.6 MHz", "-0.6 MHz", "+5 MHz", "-5 MHz", "+1.6 MHz", "-1.6 MHz" };
 	static const char *const mt[] = { "Never", "After 10 s", "After 20 s", "After 30 s", "After 60 s" };
 	static const char *const hg[] = { "1 s", "0.5 s", "1.5 s", "2 s", "3 s" };
+	static const char *const vb[] = { "Off", "Half a second", "1 second", "2 seconds" };
 	static const char *const dm[] = { "Black", "Very dim", "Dim", "Less dim" };
 	const char *s = 0;
 	if (ISKEY(i)) { str(p, keyActs[v]); return; }
@@ -1477,6 +1497,7 @@ static SMALL void mText(char *p, int i, s32 v)
 	case M_HANG: s = hg[v]; break;
 	case M_RECS: s = "Listen to them"; break;
 	case M_DIM: s = dm[v]; break;
+	case M_VIB: s = vb[v]; break;
 	case M_LIGHT: s = light[v]; break;
 	case M_MENU: s = mt[v]; break;
 	case M_TOT: s = tot[v]; break;
@@ -1540,7 +1561,7 @@ static SMALL void mPut(int i, s32 v)
 	case M_ABOUT: return;
 	case M_SLAMP: SV(S_SDARK) = (SV(S_SDARK) & 2) | !v; touchSet(); return;
 	case M_SBEEP: SV(S_SDARK) = (SV(S_SDARK) & 1) | (v ? 0 : 2); touchSet(); return;
-	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } SV(mSet[i] - 1) = v; touchSet(); theme(); if (i == M_REC && !v) recStop(); if (i == M_VOX) applySide(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_MIC) rfMic(); if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
+	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } SV(mSet[i] - 1) = v; touchSet(); theme(); if (i == M_REC && !v) recStop(); if (i == M_VOX) applySide(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_MIC) rfMic(); if (i == M_VIB) buzz();	/* this is how it feels */ if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
 	}
 	reverse = false;
 	if (set.mr[s]) { chWrite(set.ch[s], k, name[s]); if (set.mr[!s] && set.ch[!s] == set.ch[s]) cur[!s] = *k; } else set.vfo[s] = *k;
@@ -1875,6 +1896,7 @@ static void unify(void)
 	if (set.rev == 8) { set.rev = 9; setDirty = 1; }	/* a channel can be in two zones: tells the CPS */
 	if (set.rev < 10) set.zoneB = set.v[S_ZONE];	/* up to v2.7 there was one zone for both sides */
 	if (set.rev == 9) { set.rev = 10; setDirty = 1; }
+	if (set.rev == 10) { set.rev = 11; if (set.v[S_VIB]) set.v[S_VIB] = 2; setDirty = 1; }	/* it was on or off, 0.3 seconds */
 	if (set.rev > 4) return;
 	u8 keep[] = { S_THEME, S_UD, S_KNOB, S_ZONE, S_SQL }, was[5];
 	for (int i = 0; i < 5; i++) was[i] = set.v[keep[i]];
@@ -1882,7 +1904,7 @@ static void unify(void)
 	for (int i = 0; i < 5; i++) set.v[keep[i]] = was[i];
 	memcpy(set.k, keyDef, H_N);
 	SV(S_VOX) = 0;
-	set.rev = 10;
+	set.rev = 11;
 	setDirty = 1;
 }
 static int fmFind(void) { for (int i = 0; i < NFM; i++) if (fst[i].f == set.fm) return i; return -1; }
@@ -2189,93 +2211,127 @@ static void hear(void)
 }
 
 /* ---- pictures ---- */
-static void drawPage(void)
+/* The lists are put into these lines first. Then they are drawn in memory like all the rest, so nothing flickers. */
+static struct { char l[18], r[13]; u8 how; } rw[7];	/* left, right; how: 0 empty, 1, 2 chosen, 4 there is a mark, 8 marked */
+static char lHead[16], lRight[10];
+static const char *lFoot, *lMsg;	/* lMsg: said when there is nothing in the list */
+#define LISTS(p) ((p) == P_QUICK || (p) == P_LIST || (p) == P_HEARD || (p) == P_ZONE || (p) == P_REC)
+#define ROWS (page == P_ZONE ? 6 : 7)
+#define ROWH (page == P_ZONE ? 16 : 14)
+static SMALL void listFill(void)
 {
-	char b[40], c[24], *p;
+	char *p;
 	Chan k;
+	memset(rw, 0, sizeof rw);
+	lRight[0] = 0;
+	lMsg = 0;
 	switch (page) {
 	case P_QUICK:
-		head("HOLD A KEY FOR", "");
+		str(lHead, "HOLD A KEY FOR");
 		for (int i = 0; i < 7; i++) {
 			int n = (li < 3 ? 0 : li > NQUICK - 4 ? NQUICK - 7 : li - 3) + i;
-			str(b, keyActs[set.k[n]]);
-			if (n < 10) num(c, n, 1); else str(c, hName[n - 10]);
-			row(i, n == li, b, c);
+			str(rw[i].l, keyActs[set.k[n]]);
+			if (n < 10) num(rw[i].r, n, 1); else str(rw[i].r, hName[n - 10]);
+			rw[i].how = 1 + (n == li);
 		}
-		foot("MENU start   EXIT back");
+		lFoot = "MENU start   EXIT back";
 		break;
 	case P_LIST: {
 		s32 top = li, q;
 		int above = 0;
 		while (above < 3 && (q = listStep(top, -1)) >= 0) { top = q; above++; }
-		p = num(b, li + 1, 1); *p++ = '/'; num(p, NCH, 1);
-		if (typedN) { for (int i = 0; i < typedN; i++) b[i] = typed[i]; b[typedN] = '_'; b[typedN + 1] = 0; }
-		char zn[13];
-		zoneName(zn, ZN(set.side));
-		head(ZN(set.side) ? zn : "CHANNELS", b);
-		for (int i = 0; i < 7; i++) {
-			if (top < 0 || !chRead(top, &k, c + 8)) { pageBg(); box(0, 16 + i * 14, 160, 14); top = -1; continue; }
-			p = num(b, top + 1, 3); *p++ = k.scan ? ' ' : '-'; str(p, c + 8);
-			freq(c, k.rx, 3);
-			row(i, top == li, b, c);
+		p = num(lRight, li + 1, 1); *p++ = '/'; num(p, NCH, 1);
+		if (typedN) { for (int i = 0; i < typedN; i++) lRight[i] = typed[i]; lRight[typedN] = '_'; lRight[typedN + 1] = 0; }
+		if (ZN(set.side)) zoneName(lHead, ZN(set.side)); else str(lHead, "CHANNELS");
+		for (int i = 0; i < 7 && top >= 0 && chRead(top, &k, rw[i].l + 4); i++) {
+			num(rw[i].l, top + 1, 3)[0] = k.scan ? ' ' : '-';
+			freq(rw[i].r, k.rx, 3);
+			rw[i].how = 1 + (top == li);
 			top = listStep(top, 1);
 		}
-		pageBg(); box(0, 14, 160, 2);
-		foot("MENU go   * scan on/off");
+		lFoot = "MENU go   * scan on/off";
 		break; }
 	case P_HEARD:
-		head("LAST HEARD", "");
-		pageBg(); box(0, 14, 160, 2);
-		for (int i = 0; i < 7; i++) {
-			if (i >= heardN) { pageBg(); box(0, 16 + i * 14, 160, 14); if (!heardN && i == 2) text(&FM, 30, 44, "Nothing yet", th[T_NAME], th[T_NAME]); continue; }
-			p = b;
-			if (heard[i].ch != 0xFFFF && chRead(heard[i].ch, &k, c)) { p = num(p, heard[i].ch + 1, 3); *p++ = ' '; str(p, c); } else freq(p, heard[i].f, 4);
+		str(lHead, "LAST HEARD");
+		if (!heardN) lMsg = "Nothing yet";
+		for (int i = 0; i < heardN; i++) {
+			p = rw[i].l;
+			if (heard[i].ch != 0xFFFF && chRead(heard[i].ch, &k, p + 4)) num(p, heard[i].ch + 1, 3)[0] = ' '; else freq(p, heard[i].f, 4);
 			u32 t = (ms - heard[i].at) / 1000;
-			p = num(c, t < 60 ? t : t < 3600 ? t / 60 : t / 3600, 1);
-			str(p, t < 60 ? " s ago" : t < 3600 ? " min ago" : " h ago");
-			row(i, i == li, b, c);
+			str(num(rw[i].r, t < 60 ? t : t < 3600 ? t / 60 : t / 3600, 1), t < 60 ? " s ago" : t < 3600 ? " min ago" : " h ago");
+			rw[i].how = 1 + (i == li);
 		}
-		foot("MENU go   EXIT back");
+		lFoot = "MENU go   EXIT back";
 		break;
 	case P_ZONE: {	/* all channels first, then the zones that have some */
 		u8 z[NZONE + 1], n = 0, at = 0;
 		for (int i = 0; i <= NZONE; i++) if (!i || zCount[i]) { if (i == li) at = n; z[n++] = i; }
-		head(set.side ? "ZONE B" : "ZONE A", "");
-		pageBg(); box(0, 14, 160, 2);
+		str(lHead, set.side ? "ZONE B" : "ZONE A");
+		if (n == 1) lMsg = "Make zones in the CPS";
 		int top = at < 3 || n < 7 ? 0 : at > n - 4 ? n - 6 : at - 2;
-		for (int i = 0; i < 6; i++) {
-			if (top + i >= n) { pageBg(); box(0, 16 + i * 16, 160, 16); if (n == 1 && i == 2) text(&FS, 7, 50, "Make zones in the CPS", th[T_NAME], th[T_NAME]); continue; }
+		for (int i = 0; i < 6 && top + i < n; i++) {
 			int q = z[top + i];
-			zoneName(b, q);
-			num(c, zCount[q], 1);
-			line(16 + i * 16, q == li, b, c, q == ZN(set.side) ? 2 : 1);
+			zoneName(rw[i].l, q);
+			num(rw[i].r, zCount[q], 1);
+			rw[i].how = 1 + (q == li) + (q == ZN(set.side) ? 12 : 4);
 		}
-		pageBg(); box(0, 112, 160, 2);
-		foot("MENU choose   EXIT back");
+		lFoot = "MENU choose   EXIT back";
 		break; }
 	case P_REC: {	/* the newest first */
 		u16 at[7];
 		int top = li < 4 || recN < 8 ? 0 : li > recN - 4 ? recN - 7 : li - 3;
 		recN = recList(top, at, 7);
 		if (li >= recN) li = recN ? recN - 1 : 0;
-		p = num(b, li + 1, 1); *p++ = '/'; num(p, recN, 1);
-		head("RECORDINGS", b);
-		pageBg(); box(0, 14, 160, 2);
-		for (int i = 0; i < 7; i++) {
-			if (top + i >= recN) { pageBg(); box(0, 16 + i * 14, 160, 14); continue; }
+		p = num(lRight, li + 1, 1); *p++ = '/'; num(p, recN, 1);
+		str(lHead, "RECORDINGS");
+		for (int i = 0; i < 7 && top + i < recN; i++) {
 			Rec h;
 			recRead(at[i], &h);
-			memcpy(c, h.name, 12);
-			c[12] = 0;
-			if (!c[0]) freq(c, h.f, 4);
+			memcpy(rw[i].l, h.name, 12);
+			if (!h.name[0]) freq(rw[i].l, h.f, 4);
 			u32 t = recSecs(at[i]);
-			p = b;
+			p = rw[i].r;
 			if (playing && top + i == li) { t = (ms - playAt) / 1000; p = str(p, "> "); }
 			p = num(p, t / 60, 1); *p++ = ':'; num(p, t % 60, 2);
-			row(i, top + i == li, c, b);
+			rw[i].how = 1 + (top + i == li);
 		}
-		foot(playing ? "MENU stop   EXIT back" : "MENU play  * delete  EXIT back");
+		lFoot = playing ? "MENU stop   EXIT back" : "MENU play  * delete  EXIT back";
 		break; }
+	}
+}
+static SMALL void listBody(int x)
+{
+	(void)x;
+	int h = ROWH, n = ROWS;
+	head(lHead, lRight);
+	pageBg(); box(0, 14, 160, 2);
+	for (int i = 0; i < n; i++) {
+		int y = 16 + i * h, w = rw[i].how;
+		if (!w) { pageBg(); box(0, y, 160, h); }
+		else if (h == 16) line(y, (w & 3) == 2, rw[i].l, rw[i].r, w & 8 ? 2 : 1);
+		else row(i, w == 2, rw[i].l, rw[i].r);
+	}
+	pageBg(); box(0, 16 + n * h, 160, 2);
+	if (lMsg) text(&FS, 80 - width(&FS, lMsg) / 2, 54, lMsg, th[T_NAME], th[T_NAME]);
+	foot(lFoot);
+	if (note) drawNote();
+}
+static u16 rwSum[7];	/* what is on the screen */
+static void listDraw(bool all)	/* everything, or only the lines that say something else now, such as a time */
+{
+	listFill();
+	if (all) banded(listBody, 0, 0, 128);
+	for (int i = 0; i < ROWS; i++) {
+		u16 q = sum16((u8 *)&rw[i], sizeof rw[i]);
+		if (q != rwSum[i] && !all) banded(listBody, 0, 16 + i * ROWH, ROWH);
+		rwSum[i] = q;
+	}
+}
+static SMALL void pageBody(int arg)
+{
+	(void)arg;
+	char b[40], c[24], *p;
+	switch (page) {
 	case P_WX: {
 		head("WEATHER", wxOnly ? "ALERT ONLY" : "");
 		setBg(14, 114, wxAlert ? T_SEL : T_UP);
@@ -2350,7 +2406,6 @@ static void drawPage(void)
 		p = str(t, fmList ? "# freq   * seek   MENU " : "# list   * seek   MENU ");
 		str(p, st < 0 ? "save" : "remove");
 		text(&FS, 9, 114, t, th[T_INK], th[T_INK]);
-		if (note) drawNote();
 		break; }
 	case P_COPY:
 		head("COPY FREQUENCY", "");
@@ -2402,6 +2457,10 @@ static void drawPage(void)
 		text(&FS, 12, 114, "MENU save   EXIT back", th[T_INK], th[T_INK]);
 	}
 	if (note) drawNote();
+}
+static void drawPage(void)
+{
+	if (LISTS(page)) listDraw(true); else banded(pageBody, 0, 0, 128);
 	redraw = false;
 }
 
@@ -2472,7 +2531,6 @@ static void nameKey(int k)
 	}
 	nmKey = KNONE;
 }
-static void fmDraw(int x) { (void)x; drawPage(); }
 static SMALL void pageKey(int k)
 {
 	int s = set.side, d = k == KUP ? 1 : k == KDOWN ? -1 : 0;
@@ -2664,6 +2722,7 @@ static void stepKey(int d)
 	if (scanning) {	/* go on, that way */
 		scanDir = d;
 		parked = false;
+		vibF = 0;
 		if (!scanNext(d)) { scanning = false; say("None to scan"); return; }
 		rfRx(set.side);
 		scanAt = ms;
@@ -2931,6 +2990,7 @@ static void link(bool update)
 	mute();
 	recStop();
 	audioStop();
+	still();
 	if (setDirty) setSave();
 	setBg(0, 128, T_UP);
 	box(0, 0, 160, 128);
@@ -3015,7 +3075,7 @@ static void radioTask(void)
 	static u32 at, wxAt, tick;
 	if (ms - at < 10) return;
 	at = ms;
-	if (motor && ms - motorAt > 300) { motor = 0; rfPins(pinsNow); }
+	if ((s32)(ms - motorEnd) >= 0) still();
 	if (txOn) {
 		static const u16 lim[] = { 0, 30, 60, 120, 180, 240, 300 };
 		micLevel = rfRead(0x64);
@@ -3056,7 +3116,9 @@ alert:
 		audioOn();
 		light();
 		if (SV(S_REC)) recStart();
-		if (set.v[S_VIB] && !monitor && !TUNED(page) && set.v[S_SQL] && ms - vibAt > 5000) { motor = 8; motorAt = ms; rfPins(pinsNow); }
+		/* A signal that breaks up doesn't start it again, but another channel does, and every time the scan stops */
+		if (!monitor && !TUNED(page) && set.v[S_SQL] && (vibF != cur[act].rx || ms - vibAt > 5000)) buzz();
+		vibF = cur[act].rx;
 		openAt = ms;
 		if (scanning && set.v[S_RESUME] == 2) parked = true;	/* UP, DOWN or the knob go on */
 		if (scanning) { heardCh = set.ch[set.side]; heardF = cur[set.side].rx; }
@@ -3071,6 +3133,7 @@ alert:
 		scanAt = dualAt = vibAt = ms;
 		if (!scanning || set.v[S_RESUME] != 1 || ms - openAt < 5000 || keyNow != KNONE || !scanNext(scanDir)) return;
 		rfRx(set.side);	/* heard enough of this one */
+		vibF = 0;
 		redraw = true;
 		return;
 	}
@@ -3082,6 +3145,7 @@ alert:
 	bool quiet = ms - lostAt > 2000;	/* stay a moment after a signal */
 	if (scanning) {
 		if (!parked && keyNow == KNONE && (quiet || !rssi) && ms - scanAt > 60 && !(busyAt && ms - busyAt < 250)) {
+			vibF = 0;
 			if (!scanNext(scanDir)) { scanning = false; say("None to scan"); return; }
 			rfRx(set.side);
 			scanAt = ms;
@@ -3128,7 +3192,7 @@ static void voxTask(void)
 		else if (ms - heardAt > hang[SV(S_HANG)]) txEnd();
 		return;
 	}
-	if (specOn || menuOn || page || playing || fmPlay || scanning || monitor || audio || asleep || wxPeek || act != set.side
+	if (specOn || menuOn || page || playing || fmPlay || motor || scanning || monitor || audio || asleep || wxPeek || act != set.side
 		|| keyNow != KNONE || ms - keyAt < 500 || ms - lostAt < 700 || ms - dualAt < 300) { n = 0; quietAt = ms; return; }
 	if (!(rfRead(0x0C) & 4)) { n = 0; if (ms - quietAt > 200) voxArm = true; return; }
 	quietAt = ms;
@@ -3198,7 +3262,7 @@ int main(void)
 			u32 o = volts / 10;
 			if (!txOn && !aMode) volts = battery();	/* the sound uses the same converter */
 			if (o != volts / 10 && !menuOn && !page && lit) drawStatus();
-			if (page == P_HEARD && lit) redraw = true;
+			if (page == P_HEARD && lit && !redraw) listDraw(false);
 		}
 		static const u8 lt[] = { 0, 5, 10, 20, 30, 60, 1 };
 		if (lit && set.v[S_LIGHT] && !txOn && !audio && ms - keyAt > lt[set.v[S_LIGHT]] * 1000u) lightOut();
@@ -3207,7 +3271,7 @@ int main(void)
 			if (menuOn) { if (editing) menuKey(KEXIT); menuOn = false; } else leavePage(true);
 			redraw = true;
 		}
-		if (redraw && !specOn) { if (menuOn) drawMenu(); else if (page == P_FM) { banded(fmDraw, 0, 0, 128); redraw = false; } else if (page) drawPage(); else drawMain(); }
+		if (redraw && !specOn) { if (menuOn) drawMenu(); else if (page) drawPage(); else drawMain(); }
 		if (ms - met > 80 && !menuOn && !page && lit) { met = ms; if (!note) drawMeter(act); }
 	}
 }

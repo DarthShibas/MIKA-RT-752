@@ -12,12 +12,12 @@ def run(script, start="s"):
     return dict(v=v[6:148], c=s[LIST:LIST + 32], all=s[LIST:LIST + 32 * 999], ok="FAULT" not in o and "WATCHDOG" not in o, s=s, tx=o.count("BKW 30=C1FE") + o.count("BKW 30=c1fe"))
 def ok(t, c, x=""): global bad; bad += not c; print("ok  " if c else "BAD ", t, "" if c else x, flush=True)
 run(keys("001")); os.replace("s2", "start"); base = run("", "start")
-ONOFF = [9, 18, 19, 20, 21, 24, 29, 31, 33, 35]
+ONOFF = [9, 18, 19, 20, 21, 24, 29, 31, 35]
 # number in the menu: its place in the settings, as KITSUNE CPS has them
 AT = {1: 0, 2: 1, 9: 25, 16: 22, 17: 23, 18: 2, 19: 18, 20: 7, 21: 11, 22: 6, 23: 12, 24: 13, 25: 3, 26: 15, 27: 4, 28: 16, 29: 17, 31: 5, 33: 24, 34: 19, 35: 14, 36: 10, 37: 8, 38: 9, 39: 20, 40: 21, 41: 116, 42: 117, 43: 118}
 AT.update({45 + i: 96 + i for i in range(20)})
 wrong = []
-TOP = {1: 9, 2: 9, 17: 2, 22: 6, 23: 4, 25: 11, 26: 4, 27: 6, 28: 3, 34: 4, 36: 1, 39: 1, 40: 1, 41: 5, 42: 4, 45: 23, 64: 23}
+TOP = {1: 9, 2: 9, 17: 2, 22: 6, 23: 4, 25: 11, 26: 4, 27: 6, 28: 3, 33: 3, 34: 4, 36: 1, 39: 1, 40: 1, 41: 5, 42: 4, 45: 23, 64: 23}
 for n, at in sorted(AT.items()):
     if n == 16: continue  # zones.py
     r = run(MENU + keys("%02d" % n) + MENU + ("" if n in ONOFF + [43] else DOWN + MENU) + SHUT, "start"); d = [i for i, (x, y) in enumerate(zip(base["v"], r["v"])) if x != y and i not in (26, 27, 28, 29, 34)]
@@ -48,4 +48,14 @@ r = run(HASH + MENU + keys("13") + MENU + keys("12") + MENU + DOWN + MENU + keys
 r = run(MENU + AB + keys("06") + MENU + DOWN + MENU + SHUT, "start"); n = [i for i in range(999) if r["all"][32 * i:32 * i + 32] != base["all"][32 * i:32 * i + 32]]; ok("yellow right in the menu: now it is the channel of side B", n == [base["v"][28] | base["v"][29] << 8], n)
 r = run(MENU + keys("12") + MENU + MENU + SHUT, "start"); ok("delete, but No", r["all"] == base["all"])
 r = run("".join((MENU, DOWN, UP, AB, YL, EXIT)[(i * i + i // 5) % 6] for i in range(150)), "start"); ok("keys in a mixed order: no crash", r["ok"])
+# up to v2.8 the vibration was on or off
+def v28(vib):
+    s = bytearray(open("start", "rb").read())
+    for a in (0x3F0000, 0x3F1000):
+        if s[a:a + 4] != b"97KM": continue
+        s[a + 41], s[a + 30] = 10, vib; c = 0x5AA5
+        for x in s[a:a + 148]: c = ((c << 1 | c >> 15) + x) & 0xFFFF
+        s[a + 148:a + 150] = bytes([c & 255, c >> 8])
+    open("old", "wb").write(s); return run("", "old")["v"]
+ok("updated from v2.8: vibration on is one second, off stays off", (v28(1)[24], v28(1)[35], v28(0)[24], v28(0)[35]) == (2, 11, 0, 11), (v28(1)[24], v28(0)[24]))
 print("failed:", bad); sys.exit(bad > 0)
