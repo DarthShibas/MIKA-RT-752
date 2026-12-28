@@ -2,6 +2,15 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.7
+
+- **A channel can be in two zones**, such as Local and SHTF. Before, it could only be in one. In the menu, number 14 puts it in a zone or
+  takes it out, and KITSUNE CPS 2.68 can do it too. With an older one, a channel you change there leaves both zones
+- **Switched on, the radio starts in the zone you chose**, on a channel of that zone, also after KITSUNE CPS changed the channels in it. If
+  nothing is left in it, it goes to All channels
+- **The zone's name is on the main screen**, instead of Z and a number
+- Tested in an emulator, also with the 200 channels of the list SHTF 200, not on a real radio yet
+
 ## v2.6
 
 - **Firmware updates need PTT:** hold PTT and switch on, or the radio refuses. Until now a computer could also start an update while the

@@ -1,7 +1,7 @@
 # MIKA for the Radtel RT-752: how to work here
 
 - Source: `source/main.c`, `source/hw.c`. The version is `V=` in `source/build.sh`; also in `NOTICE.txt`
-- Build: `source/build.sh`, then move the file to `firmware/`. Test: `source/tools/test.py`, `cable.py` and `sounds.py`, and the screens in `source/emulator`
+- Build: `source/build.sh`, then move the file to `firmware/`. Test: `source/tools/test.py`, `cable.py`, `sounds.py` and `zones.py`, and the screens in `source/emulator`
 - One list of 999 channels for A and B. The factory's lists stay as they are
 
 <!-- shared: the text below is the same in every MIKA and KITSUNE repository. Change it in all of them. -->

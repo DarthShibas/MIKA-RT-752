@@ -12,7 +12,7 @@ enum { H_0, H_S1 = 10, H_S2, H_HASH, H_R, H_MODE, H_L, H_HELD, H_PSTAR = H_HELD,
 typedef struct {	/* 20 bytes; frequencies in 10 Hz */
 	u32 rx, tx;
 	u16 rxt, txt;	/* 0xFFFF none, up to 2541 CTCSS in 0.1 Hz, then DCS */
-	u8 wide, am, pwr, scan, ro, zone, spare[2];	/* am: 0 automatic, 1 FM, 2 AM */
+	u8 wide, am, pwr, scan, ro, zone, spare[2];	/* am: 0 automatic, 1 FM, 2 AM. zone: a zone, and a second one in the upper four bits */
 } Chan;
 typedef struct {
 	u32 magic;
@@ -21,7 +21,8 @@ typedef struct {
 	u16 ch[2];	/* channel number, 0-998: both sides use the same list */
 	u8 mr[2], side, fresh, wx;	/* channel mode, selected side, first start, weather channel */
 	/* What these settings know, for updates and for KITSUNE CPS: 1 since v0.6, 2 since v0.8, 3 since v1.4, 4 since v1.5 (the station list), 5 since
-	 * v1.9 (the settings all radios share), 6 since v2.0 (scan lamp), 7 since v2.2 (startup beep), 8 since v2.5 ("Allow" in the menu) */
+	 * v1.9 (the settings all radios share), 6 since v2.0 (scan lamp), 7 since v2.2 (startup beep), 8 since v2.5 ("Allow" in the menu),
+	 * 9 since v2.7 (two zones for a channel) */
 	u8 rev;
 	Chan vfo[2];
 	char dtmf[18];
@@ -71,6 +72,13 @@ static bool gmrs(u32 f)	/* its 30 channels, not just anything between them */
 {
 	return ((f >= 46255000 && f <= 46272500) || (f >= 46755000 && f <= 46772500)) && (f - 46255000) % 1250 == 0;
 }
+/* The zones of a channel in one byte: none, one, or two different ones. One zone looks as it did up to v2.6 */
+static u8 zones(u8 a, u8 b)
+{
+	if (a > NZONE) a = 0;
+	if (b > NZONE || b == a) b = 0;
+	return a ? a | b << 4 : b;
+}
 static bool chRead(u32 c, Chan *k, char *nm)
 {
 	u8 b[32];
@@ -88,7 +96,7 @@ static bool chRead(u32 c, Chan *k, char *nm)
 	k->scan = b[14] >> 3 & 1;
 	k->am = k->zone = 0;
 	k->ro = !ham(k->tx) && !gmrs(k->tx);	/* nobody has chosen yet: outside the US amateur bands and GMRS it only receives */
-	if ((b[19] & 0xF0) == 0xA0) { k->ro = b[19] & 1; k->am = b[19] >> 1 & 3; k->zone = b[17] <= NZONE ? b[17] : 0; }	/* MIKA's own byte */
+	if ((b[19] & 0xF0) == 0xA0) { k->ro = b[19] & 1; k->am = b[19] >> 1 & 3; k->zone = zones(b[17] & 15, b[17] >> 4); }	/* MIKA's own byte */
 	if (k->am > 2) k->am = 0;
 	if (nm) {
 		int i = 0;
@@ -147,8 +155,9 @@ static void chInit(void)
 	sfErase(ZONES);
 	sfWrite(ZONES, big.sec, 128);	/* last: after a power cut it starts over */
 }
-static bool inZone(const Chan *k) { return !set.v[S_ZONE] || k->zone == set.v[S_ZONE]; }
-static void zoneName(char *p, int z)
+static bool isIn(const Chan *k, int z) { return z && ((k->zone & 15) == z || k->zone >> 4 == z); }
+static bool inZone(const Chan *k) { return !set.v[S_ZONE] || isIn(k, set.v[S_ZONE]); }
+static char *zoneName(char *p, int z)	/* its end */
 {
 	int i = 0;
 	if (z) sfRead(ZONES + 8 + (z - 1) * 12, p, 12);
@@ -156,7 +165,8 @@ static void zoneName(char *p, int z)
 	while (i < 12 && p[i] >= 32 && p[i] < 127) i++;
 	while (i && p[i - 1] == ' ') i--;
 	p[i] = 0;
-	if (!i) { memcpy(p, "Zone ", 5); if (z > 9) { p[5] = '1'; p[6] = '0'; p[7] = 0; } else { p[5] = '0' + z; p[6] = 0; } }
+	if (!i) { memcpy(p, "Zone ", 5); i = 5; if (z > 9) { p[i++] = '1'; z = 0; } p[i++] = '0' + z; p[i] = 0; }
+	return p + i;
 }
 static s32 chFree(void)
 {
@@ -678,12 +688,17 @@ static void statusBody(int x0)
 	p = str(b, "SQ");
 	num(p, set.v[S_SQL], 1);
 	x = text(&FS, x, 2, b, ink, ink) + 5;
-	if (set.v[S_ZONE] && !locked) { p = str(b, "Z"); num(p, set.v[S_ZONE], 1); text(&FS, x, 2, b, th[T_ACC], th[T_ACC]); }
-	if (locked) text(&FS, x, 2, "LOCK", ink, ink);
 	int pc = percent();
 	p = num(b, volts / 100, 1); *p++ = '.'; p = num(p, volts / 10 % 10, 1); p = str(p, "V ");
 	p = num(p, pc, 1); str(p, "%");
-	text(&FS, 136 - width(&FS, b), 2, b, ink, ink);
+	int end = 136 - width(&FS, b);
+	text(&FS, end, 2, b, ink, ink);
+	if (locked) text(&FS, x, 2, "LOCK", ink, ink);
+	else if (set.v[S_ZONE]) {	/* as much of its name as there is room for */
+		p = zoneName(b, set.v[S_ZONE]);
+		while (p > b && width(&FS, b) > end - x - 3) *--p = 0;
+		text(&FS, x, 2, b, th[T_ACC], th[T_ACC]);
+	}
 	u16 c = pc > 25 ? GREEN : RED;
 	fill(139, 3, 16, 8, ink);
 	box(140, 4, 14, 6);
@@ -1407,7 +1422,7 @@ static s32 mGet(int i)
 	case M_SCAN: return k->scan;
 	case M_SLAMP: return !(SV(S_SDARK) & 1);
 	case M_SBEEP: return !(SV(S_SDARK) & 2);
-	case M_CZONE: return k->zone;
+	case M_CZONE: return 0;	/* what is chosen there is added or taken out */
 	case M_ALLOW: return set.mr[set.side] && !k->ro;
 	case M_SHIFT: for (int j = 1; j < NSH; j++) { if (k->tx == k->rx + shifts[j]) return j * 2 - 1; if (k->tx + shifts[j] == k->rx) return j * 2; } return 0;
 	case M_SAVE: { s32 n = set.mr[set.side] ? -1 : chFree(); return n < 0 ? set.ch[set.side] : n; }	/* a VFO goes to the first free one */
@@ -1450,7 +1465,18 @@ static void mText(char *p, int i, s32 v)
 	case M_TOT: s = tot[v]; break;
 	case M_SHOW: s = v ? "Number only" : "Name"; break;
 	case M_SK1: case M_SK2: s = keyActs[v]; break;
-	case M_ZONE: case M_CZONE: if (i == M_CZONE && !v) s = "None"; else { zoneName(p, v); return; } break;
+	case M_ZONE: zoneName(p, v); return;
+	case M_CZONE: {
+		const Chan *k = &cur[set.side];
+		if (i == mi && editing) {
+			if (!v) { s = "No change"; break; }
+			str(zoneName(p, v), isIn(k, v) ? ": take out" : ": put in");
+			return;
+		}
+		if (!k->zone) { s = "None"; break; }
+		p = zoneName(p, k->zone & 15);
+		if (k->zone >> 4) zoneName(str(p, " + "), k->zone >> 4);
+		return; }
 	case M_RESUME: s = v == 2 ? "Stays on a signal" : v ? "After 5 s" : "After the signal"; break;
 	case M_VIB: s = v ? "When a signal comes" : "Off"; break;
 	case M_UD: s = v ? "Swapped" : "Normal"; break;
@@ -1475,7 +1501,11 @@ static void mPut(int i, s32 v)
 	case M_RXT: k->rxt = toneAt(v); break;
 	case M_TXT: k->txt = toneAt(v); break;
 	case M_SCAN: k->scan = v; break;
-	case M_CZONE: k->zone = v; break;
+	case M_CZONE: {
+		u8 a = k->zone & 15, b = k->zone >> 4;
+		if (a == v) a = 0; else if (b == v) b = 0; else if (!a) a = v; else if (!b) b = v; else { say("In two already"); return; }
+		k->zone = zones(a, b);
+		break; }
 	case M_ALLOW: k->ro = !v; break;
 	case M_SHIFT: { u32 d = shifts[(v + 1) / 2]; k->tx = v & 1 ? k->rx + d : k->rx - d; break; }
 	case M_SAVE: {
@@ -1571,7 +1601,7 @@ static void zoneCount(void)
 {
 	Chan k;
 	memset(zCount, 0, sizeof zCount);
-	for (int n = 0; n < NCH; n++) { if (chRead(n, &k, 0)) { zCount[0]++; if (k.zone) zCount[k.zone]++; } feed(); }
+	for (int n = 0; n < NCH; n++) { if (chRead(n, &k, 0)) { zCount[0]++; if (k.zone) zCount[k.zone & 15]++; if (k.zone >> 4) zCount[k.zone >> 4]++; } feed(); }
 }
 static int zoneStep(int z, int d) { do z = (z + d + NZONE + 1) % (NZONE + 1); while (z && !zCount[z]); return z; }
 static void zoneSet(int z);
@@ -1685,6 +1715,7 @@ static void unify(void)
 		setDirty = 1;
 	}
 	if (set.rev == 7) { set.rev = 8; setDirty = 1; }	/* "Allow" is in the menu: tells the CPS that the numbers behind it are one higher */
+	if (set.rev == 8) { set.rev = 9; setDirty = 1; }	/* a channel can be in two zones: tells the CPS */
 	if (set.rev > 4) return;
 	u8 keep[] = { S_THEME, S_UD, S_KNOB, S_ZONE, S_SQL }, was[5];
 	for (int i = 0; i < 5; i++) was[i] = set.v[keep[i]];
@@ -1692,7 +1723,7 @@ static void unify(void)
 	for (int i = 0; i < 5; i++) set.v[keep[i]] = was[i];
 	memcpy(set.k, keyDef, H_N);
 	SV(S_VOX) = 0;
-	set.rev = 8;
+	set.rev = 9;
 	setDirty = 1;
 }
 static int fmFind(void) { for (int i = 0; i < NFM; i++) if (fst[i].f == set.fm) return i; return -1; }
@@ -2497,6 +2528,16 @@ static void zoneGo(void)	/* both sides follow; a channel outside the zone change
 	touchSet();
 	applySide();
 }
+/* Switched on: the computer may have chosen another zone, or changed what is in it. An empty one isn't kept */
+static void zoneStart(void)
+{
+	Chan k;
+	if (!set.v[S_ZONE]) return;
+	int n = 0;
+	while (n < NCH && !(chRead(n, &k, 0) && inZone(&k))) { feed(); n++; }
+	if (n == NCH) { set.v[S_ZONE] = 0; touchSet(); return; }
+	for (int i = 0; i < 2; i++) if (set.mr[i] && !(chRead(set.ch[i], &k, 0) && inZone(&k))) { set.ch[i] = n; touchSet(); }
+}
 static void zoneSet(int z)
 {
 	static char zn[13];
@@ -2975,6 +3016,7 @@ int main(void)
 		for (int s = 0; s < 2; s++) { set.side = s; set.mr[s] = 1; set.ch[s] = s ? 249 : NCH - 1; if (!scanNext(1)) set.ch[s] = 0; }
 		set.side = side;
 	}
+	zoneStart();
 	loadSide(0);
 	loadSide(1);
 	if (!(SV(S_SDARK) & 2)) { tone(880, 60); tone(1175, 60); }

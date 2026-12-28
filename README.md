@@ -1,11 +1,11 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.6 for the Radtel RT-752
+# MIKA v2.7 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
-> **How far it is tested.** v2.5 runs on one real radio, and everything seems to work there; v2.6 changes only how an
-> update begins, and has run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
+> **How far it is tested.** v2.5 runs on one real radio, and everything seems to work there; v2.6 changed only how an
+> update begins, v2.7 the zones, and both have run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
 > 70 cm, FM radio, RDS, scan and the themes were tried one by one; VOX and the recorder weren't. Every version is tested in an
 > emulator. Make the full backup first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a
 > dummy load or a good antenna.
@@ -45,19 +45,19 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
   expect weaker reception elsewhere
 - CTCSS and DCS, automatic repeater shift by the US band plan, listening on a repeater's input, last heard, DTMF codes, roger beep
 - Each channel can be set to receive only, or to receive and transmit, on the radio and in KITSUNE CPS
-- Ten zones with names. No channel has to be in one
+- Ten zones with names. A channel can be in none, one or two. The radio starts in the zone you chose last
 - Scan goes on after the signal, after 5 seconds, or stays. UP and DOWN go on in that direction, EXIT ends it where it is
 - Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels, vibration
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.6
+## New in v2.7
 
-- **Firmware updates need PTT:** hold PTT and switch on, or the radio refuses. Until now a computer could also start an update while the
-  radio was switched on normally
-- When it refuses, nothing is changed. The screen says "Hold PTT and switch on", and KITSUNE CPS 2.61 explains it too
-- "Update mode" is gone from the menu, because it worked without PTT. The other menu numbers stay, only About moved up to 65
-- Reading and writing channels, and the full backup, still work with the radio switched on normally
-- Tested in an emulator, not on a real radio yet
+- **A channel can be in two zones**, such as Local and SHTF. Before, it could only be in one. In the menu, number 14 puts it in a zone or
+  takes it out, and KITSUNE CPS 2.68 can do it too. With an older one, a channel you change there leaves both zones
+- **Switched on, the radio starts in the zone you chose**, on a channel of that zone, also after KITSUNE CPS changed the channels in it. If
+  nothing is left in it, it goes to All channels
+- **The zone's name is on the main screen**, instead of Z and a number
+- Tested in an emulator, also with the 200 channels of the list SHTF 200, not on a real radio yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -67,7 +67,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
    just switched on. Switched on normally, MIKA refuses an update.
-4. Choose **Install MIKA v2.6**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.7**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -136,11 +136,11 @@ Transmit only where you are licensed to.
 
 `source/build.sh` makes the same file as in `firmware/`, byte for byte, with clang 18. `source/emulator` runs a firmware image on
 the computer; `source/tools/test.py` checks the transmitter's safety rules, the powers and the keys with it, `cable.py` reading and
-writing, and `sounds.py` the beeps (it also needs the firmware file of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
+writing, `zones.py` the zones, and `sounds.py` the beeps (it also needs the firmware file of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
 
 ```
 gcc -O2 -w -o emu752 source/emulator/emu752.c -lm
-python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.6_RT-752.bin
+python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.7_RT-752.bin
 python3 source/tools/test.py ./emu752 mcu.bin spi.bin
 python3 source/tools/cable.py ./emu752 mcu.bin spi.bin
 ```
