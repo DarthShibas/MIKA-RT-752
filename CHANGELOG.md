@@ -10,7 +10,7 @@ Newest first. What the current version does as a whole is on the [front page](RE
   goes for channels nobody has chosen for, such as those copied from Radtel's list. Before, they transmitted
 - What you have chosen before, in KITSUNE CPS or by saving a channel on the radio, stays as it is
 - The menu numbers from Zone on are one higher
-- Tried in an emulator, not on a real radio yet
+- Tested in an emulator, and running on one real radio without problems so far
 
 ## v2.4
 
