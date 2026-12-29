@@ -2,6 +2,7 @@
 
 - Source: `source/main.c`, `source/hw.c`. The version is `V=` in `source/build.sh`; also in `NOTICE.txt`
 - Build: `source/build.sh`, then move the file to `firmware/`. Test: `source/tools/test.py`, `cable.py`, `sounds.py`, `zones.py`, `menu.py` and `flicker.py`, and the screens in `source/emulator`
+- The case covers the first rows of the screen: nothing to read goes above row 8 (`TOP` in `source/main.c`)
 - One list of 999 channels for A and B. The factory's lists stay as they are
 
 <!-- shared: the text below is the same in every MIKA and KITSUNE repository. Change it in all of them. -->

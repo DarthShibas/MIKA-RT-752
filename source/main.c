@@ -687,34 +687,39 @@ static char typed[8];
 static u8 typedN;
 static u32 typedAt;
 static bool locked;
-#define CARD(s) (14 + (s) * 57)
+/* The case covers the first rows of the screen: two when seen straight on, five from above. So the title line begins below them */
+#define TOP 6
+#define HEAD (TOP + 14)	/* end of the title line */
+#define FOOT 115	/* the line at the bottom that says which keys do something */
+#define CARDH 54
+#define CARD(s) (HEAD + (s) * CARDH)
 
 static void statusBody(int x0)
 {
 	(void)x0;
 	char b[24], *p;
-	setBg(0, 14, T_ST);
-	box(0, 0, 160, 14);
+	setBg(0, HEAD, T_ST);
+	box(0, 0, 160, HEAD);
 	u16 ink = th[T_INK];
 	p = str(b, txOn ? "TX " : reverse ? "INPUT" : monitor ? "MON" : aMode == 1 ? "REC" : scanning ? "SCAN" : SV(S_VOX) ? "VOX" : set.v[S_DUAL] ? "DUAL" : "RX");
 	if (txOn) { u32 t = (ms - txStart) / 1000; p = num(p, t / 60, 1); *p++ = ':'; num(p, t % 60, 2); }
-	int x = text(&FS, 4, 2, b, txOn ? RED : th[T_ACC], txOn ? RED : th[T_ACC]) + 5;
+	int x = text(&FS, 4, TOP + 2, b, txOn ? RED : th[T_ACC], txOn ? RED : th[T_ACC]) + 5;
 	p = str(b, "SQ");
 	num(p, set.v[S_SQL], 1);
-	x = text(&FS, x, 2, b, ink, ink) + 5;
+	x = text(&FS, x, TOP + 2, b, ink, ink) + 5;
 	int pc = percent();
 	p = num(b, volts / 100, 1); *p++ = '.'; p = num(p, volts / 10 % 10, 1); p = str(p, "V ");
 	p = num(p, pc, 1); str(p, "%");
 	int end = 136 - width(&FS, b);
-	text(&FS, end, 2, b, ink, ink);
-	if (locked) text(&FS, x, 2, "LOCK", ink, ink);
+	text(&FS, end, TOP + 2, b, ink, ink);
+	if (locked) text(&FS, x, TOP + 2, "LOCK", ink, ink);
 	u16 c = pc > 25 ? GREEN : RED;
-	fill(139, 3, 16, 8, ink);
-	box(140, 4, 14, 6);
-	fill(155, 5, 2, 4, ink);
-	fill(141, 5, 12 * pc / 100, 4, c);
+	fill(139, TOP + 3, 16, 8, ink);
+	box(140, TOP + 4, 14, 6);
+	fill(155, TOP + 5, 2, 4, ink);
+	fill(141, TOP + 5, 12 * pc / 100, 4, c);
 }
-static void drawStatus(void) { banded(statusBody, 0, 0, 14); }
+static void drawStatus(void) { banded(statusBody, 0, 0, HEAD); }
 static void zoneLine(int s)	/* where the meter is when there is something to measure: the zone of this side */
 {
 	char b[20], *p = zoneName(b, ZN(s));
@@ -730,7 +735,7 @@ static void drawMeter(int s)
 	static u8 last[2] = { 255, 255 };
 	int y = CARD(s) + 45, n = 0;
 	u16 c = GREEN;
-	setBg(CARD(s), 57, s ? T_LOW : T_UP);
+	setBg(CARD(s), CARDH, s ? T_LOW : T_UP);
 	if (set.mr[s] && !((txOn || rxOpen) && act == s)) {
 		if (last[s] != 254 || redraw) { last[s] = 254; zoneLine(s); }
 		return;
@@ -748,7 +753,7 @@ static void drawMeter(int s)
 			at = ms;
 			*p++ = 'S';
 			if (v >= 5) { p = str(p, "9+"); num(p, (v + 5) / 10 * 10, 1); } else num(p, v < -53 ? 0 : (v + 57) / 6, 1);
-			setBg(CARD(s), 57, s ? T_LOW : T_UP);
+			setBg(CARD(s), CARDH, s ? T_LOW : T_UP);
 			field(&FS, 117, CARD(s) + 43, 38, b, GREEN, true);
 		}
 	}
@@ -766,9 +771,9 @@ static void sideBody(int s)
 	int y = CARD(s);
 	bool sel = s == set.side, tx = txOn && act == s, rx = rxOpen && act == s && !txOn;
 	u16 soft = mix(th[s ? T_LOW : T_UP], th[T_INK], 2, 3);
-	setBg(y, 57, s ? T_LOW : T_UP);
+	setBg(y, CARDH, s ? T_LOW : T_UP);
 	box(0, y, 160, 4);
-	fill(0, y, 3, 57, tx ? RED : rx ? GREEN : sel ? th[T_ACC] : bg.hi);
+	fill(0, y, 3, CARDH, tx ? RED : rx ? GREEN : sel ? th[T_ACC] : bg.hi);
 	box(3, y + 4, 157, 41);
 	/* first line: badge, name or mode, and what this side does */
 	fill(7, y + 4, 12, 12, sel ? th[T_ACC] : GRAY);
@@ -800,7 +805,7 @@ static void sideBody(int s)
 	field(&FS, 134, yy, 21, isAm(k) ? "AM" : k->wide ? "FM" : "NFM", soft, true);
 	if (k->rxt != 0xFFFF || k->txt != 0xFFFF) field(&FS, 134, yy + 10, 21, isDcs(k->txt != 0xFFFF ? k->txt : k->rxt) ? "DCS" : "CT", soft, true);
 	/* last line: meter, power, shift */
-	box(3, y + 45, 157, 12);
+	box(3, y + 45, 157, CARDH - 45);
 	const char *why = txStop(s);
 	str(b, k->tx > k->rx ? "+" : k->tx < k->rx ? "-" : "");
 	field(&FS, 104, y + 43, 10, b, th[T_ACC], true);
@@ -815,7 +820,7 @@ static void drawNote(void)
 	text(&FM, (160 - w) / 2 + 10, 56, note, th[T_INK], th[T_INK]);
 }
 static void sideAll(int s) { sideBody(s); drawMeter(s); if (note) drawNote(); }
-static void drawSide(int s) { banded(sideAll, s, CARD(s), 57); }
+static void drawSide(int s) { banded(sideAll, s, CARD(s), CARDH); }
 static void drawMain(void)
 {
 	drawStatus();
@@ -830,16 +835,16 @@ static void bootScreen(void)
 	setBg(0, 128, T_UP);
 	bg.lo = th[T_LOW];
 	box(0, 0, 160, 128);
-	lcdWin(40, 10, 80, 74);
+	lcdWin(40, 13, 80, 74);
 	for (int i = 0; i < 80 * 74; i++) {
 		int v = shiba[i >> 1] >> (4 * (i & 1)) & 15;
-		u16 b = bgAt(10 + i / 80);
+		u16 b = bgAt(13 + i / 80);
 		lcdPx(night(!v ? b : v > 6 ? shibaPal[v - 7] : mix(b, shibaPal[(v - 1) / 3], (v - 1) % 3 + 1, 4)));
 	}
 	lcdEnd();
-	text(&FM, 80 - width(&FM, "MIKA") / 2, 92, "MIKA", th[T_ACC], th[T_ACC]);
+	text(&FM, 80 - width(&FM, "MIKA") / 2, 94, "MIKA", th[T_ACC], th[T_ACC]);
 	const char *v = "RT-752  v" VERSION;
-	text(&FS, 80 - width(&FS, v) / 2, 110, v, th[T_INK], th[T_INK]);
+	text(&FS, 80 - width(&FS, v) / 2, 112, v, th[T_INK], th[T_INK]);
 }
 
 /* ================= spectrum: always one whole band ================= */
@@ -863,8 +868,8 @@ static const Band bands[] = {
 	{ "23CM HAM", 1, 1, 2, 5000, 124000000, 130000000 },
 };
 #define NBAND (int)(sizeof bands / sizeof bands[0])
-#define SPY 28
-#define SPH 62
+#define SPY (HEAD + 14)
+#define SPH 57
 #define lvl big.sec	/* 0.5 dB, one per column */
 #define spt ((u16 *)(big.sec + 160))	/* strongest step of the column */
 #define redAt (big.sec + 480)	/* the red line */
@@ -964,14 +969,14 @@ static u16 heat(u32 v)	/* 0-63 */
 static void specMark(int c, u16 color)	/* above a column; 0: none */
 {
 	int x = c * 160 / specN, w = (c + 1) * 160 / specN - x;
-	setBg(14, 114, T_UP);
+	setBg(HEAD, 128 - HEAD, T_UP);
 	if (color) fill(x, SPY - 3, w, 2, color); else box(x, SPY - 3, w, 2);
 }
 static void specBar(int c)
 {
 	int x = c * 160 / specN, w = (c + 1) * 160 / specN - x, h = specH(lvl[c]), l = specH(redAt[c]);
 	bool sel = c == specAt;
-	setBg(14, 114, T_UP);
+	setBg(HEAD, 128 - HEAD, T_UP);
 	lcdWin(x, SPY, w, SPH);
 	for (int y = SPH; y; y--) {
 		u16 p = night(y <= h ? sel ? 0xFFFF : heat(y) : y == l ? mix(bgAt(SPY + SPH - y), RED, 2, 3) : bgAt(SPY + SPH - y));
@@ -983,7 +988,7 @@ static void specBar(int c)
 static void specBars(void) { for (int i = 0; i < specN; i++) { specBar(i); feed(); } }
 static char specSt[12];	/* what it is doing, at the top right */
 static u32 levelAt;	/* the level is shown there for a moment */
-static void specShow(const char *t, u16 color) { setBg(0, 14, T_ST); field(&FS, 90, 2, 66, t, color, true); }
+static void specShow(const char *t, u16 color) { setBg(0, HEAD, T_ST); field(&FS, 90, TOP + 2, 66, t, color, true); }
 static void specState(const char *t) { str(specSt, t); if (!levelAt) specShow(specSt, GREEN); }
 static bool isPeak(int c)
 {
@@ -1024,7 +1029,7 @@ static void specLevel(int d)	/* 6 and 9: how far above the noise a peak has to b
 static void specRead(void)	/* the numbers below the picture */
 {
 	char b[24], *p;
-	setBg(14, 114, T_UP);
+	setBg(HEAD, 128 - HEAD, T_UP);
 	u16 c = held ? GREEN : th[T_DIG];
 	freq(b, specF, 5);
 	char t[3] = { b[7], b[8], 0 };
@@ -1042,12 +1047,12 @@ static void specFrame(int x)	/* all but the picture itself */
 	(void)x;
 	char b[24];
 	const Band *d = &bands[bandNo];
-	setBg(0, 14, T_ST); box(0, 0, 160, 14);
-	text(&FS, 4, 2, d->name, th[T_ACC], th[T_ACC]);
-	setBg(14, 114, T_UP); box(0, 14, 160, 114);
-	freq(b, d->from, 3); text(&FS, 2, 14, b, th[T_INK], th[T_INK]);
-	freq(b, d->to, 3); text(&FS, 158 - width(&FS, b), 14, b, th[T_INK], th[T_INK]);
-	text(&FS, 4, 116, "2/5 band  6/9 level  MENU take", th[T_NAME], th[T_NAME]);
+	setBg(0, HEAD, T_ST); box(0, 0, 160, HEAD);
+	text(&FS, 4, TOP + 2, d->name, th[T_ACC], th[T_ACC]);
+	setBg(HEAD, 128 - HEAD, T_UP); box(0, HEAD, 160, 128 - HEAD);
+	freq(b, d->from, 3); text(&FS, 2, HEAD, b, th[T_INK], th[T_INK]);
+	freq(b, d->to, 3); text(&FS, 158 - width(&FS, b), HEAD, b, th[T_INK], th[T_INK]);
+	text(&FS, 4, FOOT + 1, "2/5 band  6/9 level  MENU take", th[T_NAME], th[T_NAME]);
 	specRead();
 }
 static void specStart(void)
@@ -1619,27 +1624,29 @@ static SMALL void mPut(int i, s32 v)
 }
 static SMALL void head(const char *l, const char *r)
 {
-	setBg(0, 14, T_ST);
-	box(0, 0, 160, 14);
-	text(&FS, 4, 2, l, th[T_ACC], th[T_ACC]);
-	text(&FS, 156 - width(&FS, r), 2, r, th[T_INK], th[T_INK]);
+	setBg(0, HEAD, T_ST);
+	box(0, 0, 160, HEAD);
+	text(&FS, 4, TOP + 2, l, th[T_ACC], th[T_ACC]);
+	text(&FS, 156 - width(&FS, r), TOP + 2, r, th[T_INK], th[T_INK]);
 }
-static SMALL void pageBg(void) { setBg(14, 114, T_UP); bg.lo = th[T_LOW]; }
-static SMALL void foot(const char *s) { pageBg(); box(0, 114, 160, 14); text(&FS, 80 - width(&FS, s) / 2, 115, s, th[T_NAME], th[T_NAME]); }
-/* A line of a list in the larger letters, 16 high. mark: 0 none, 1 a place for it, 2 this is the one that is set */
+static SMALL void pageBg(void) { setBg(HEAD, 128 - HEAD, T_UP); bg.lo = th[T_LOW]; }
+static SMALL void foot(const char *s) { pageBg(); box(0, FOOT, 160, 128 - FOOT); text(&FS, 80 - width(&FS, s) / 2, FOOT + 1, s, th[T_NAME], th[T_NAME]); }
+#define LISTY (HEAD + 1)	/* the first line of a list */
+#define LINEH 15
+/* A line of a list in the larger letters. mark: 0 none, 1 a place for it, 2 this is the one that is set */
 static SMALL void line(int y, bool sel, const char *l, const char *r, int mark)
 {
 	int x = 8;
-	if (sel) setBg(y, 16, T_SEL); else pageBg();
-	box(0, y, 160, 16);
-	if (sel) fill(0, y, 3, 16, th[T_ACC]);
+	if (sel) setBg(y, LINEH, T_SEL); else pageBg();
+	box(0, y, 160, LINEH);
+	if (sel) fill(0, y, 3, LINEH, th[T_ACC]);
 	u16 c = sel ? th[T_INK] : th[T_NAME];
 	if (mark) { if (mark == 2) fill(8, y + 5, 6, 6, sel ? th[T_INK] : th[T_ACC]); x = 19; }
 	if (x + width(&FM, l) > 158) x = text(&FS, x, y + 2, l, c, c); else x = text(&FM, x, y, l, c, c);
 	int w = width(&FS, r);
 	if (x + 5 + w > 155) return;	/* no room: it is there when the line is chosen */
-	c = sel ? c : mix(bgAt(y + 8), th[T_INK], 3, 4);
-	text(&FS, 155 - w, y + 3, r, c, c);
+	c = sel ? c : mix(bgAt(y + 7), th[T_INK], 3, 4);
+	text(&FS, 155 - w, y + 2, r, c, c);
 }
 
 /* ================= the menu on the screen ================= */
@@ -1680,23 +1687,23 @@ static SMALL void menuBody(int x0)
 	(void)x0;
 	char b[32], c[24];
 	pageBg();
-	box(0, 14, 160, 2);
+	box(0, HEAD, 160, LISTY - HEAD);
 	if (!mIn) {
 		head("MENU", "");
 		for (int i = 0; i < G_N; i++) {
 			c[0] = 0;
 			if (i == G_CH) sideName(c, false); else if (i == G_ABOUT) str(c, "v" VERSION);
-			line(15 + i * 16, i == mg, gName[i], c, 0);
+			line(LISTY + i * LINEH, i == mg, gName[i], c, 0);
 		}
-		pageBg(); box(0, 127, 160, 1);
+		pageBg(); box(0, LISTY + G_N * LINEH, 160, 128 - LISTY - G_N * LINEH);
 		return;
 	}
 	num(str(c, "Menu "), mi + 1, 1);
-	int y = 16;
+	int y = LISTY;
 	if (editing) {
 		head(mLabel(mi), c);
 		int gap = GAP(mi), n = LINES(mi), at = mv - (mv > gap), top = at < 3 || n < 7 ? 0 : at > n - 4 ? n - 6 : at - 2;
-		for (int r = top; r < top + 6 && r < n; r++, y += 16) {
+		for (int r = top; r < top + 6 && r < n; r++, y += LINEH) {
 			int v = r + (r >= gap);
 			bool on = mi == M_CZONE ? isIn(&cur[set.side], v + 1) : v == mvWas && mi != M_SAVE && mi != M_DEL;
 			mText(b, mi, v);
@@ -1704,7 +1711,7 @@ static SMALL void menuBody(int x0)
 			if (mi == M_ZONE) num(c, zCount[v], 1);
 			line(y, v == mv, b, c, on ? 2 : 1);
 		}
-		pageBg(); box(0, y, 160, 114 - y);
+		pageBg(); box(0, y, 160, FOOT - y);
 		foot(mi == M_CZONE ? "MENU in/out   EXIT done" : mi == M_SAVE ? "0-9 number   MENU save" : mi == M_RXT || mi == M_TXT ? "0-9 type it   MENU choose" : "MENU choose   EXIT cancel");
 		return;
 	}
@@ -1714,16 +1721,16 @@ static SMALL void menuBody(int x0)
 	for (int r = top; r < top + 5 && r < n; r++) {
 		int i = mOrd[a + r];
 		if (chOnly(i)) str(b, "Only for channels"); else mText(b, i, mGet(i));
-		if (r != at) { line(y, false, mLabel(i), b, 0); y += 16; continue; }
-		setBg(y, 34, T_SEL);
-		box(0, y, 160, 34);
-		fill(0, y, 3, 34, th[T_ACC]);
+		if (r != at) { line(y, false, mLabel(i), b, 0); y += LINEH; continue; }
+		setBg(y, 32, T_SEL);
+		box(0, y, 160, 32);
+		fill(0, y, 3, 32, th[T_ACC]);
 		text(&FM, 8, y + 1, mLabel(i), th[T_INK], th[T_INK]);
 		const Font *f = width(&FM, b) > 140 ? &FS : &FM;
-		text(f, 16, y + (f == &FM ? 17 : 19), b, th[T_DIG + 1], th[T_DIG + 1]);
-		y += 34;
+		text(f, 16, y + (f == &FM ? 16 : 18), b, th[T_DIG + 1], th[T_DIG + 1]);
+		y += 32;
 	}
-	pageBg(); box(0, y, 160, 114 - y);
+	pageBg(); box(0, y, 160, FOOT - y);
 	foot(mi == M_ABOUT ? "EXIT back" : mi == M_NAME || mi == M_RECS ? "MENU open   EXIT back" : mOnOff(mi) ? "MENU on/off   EXIT back" : "MENU change   EXIT back");
 }
 static void menuAll(int x) { menuBody(x); if (note) drawNote(); }
@@ -1831,15 +1838,16 @@ static void zoneCount(void)
 	for (int n = 0; n < NCH; n++) { if (chRead(n, &k, 0)) { zCount[0]++; if (k.zone) zCount[k.zone & 15]++; if (k.zone >> 4) zCount[k.zone >> 4]++; } feed(); }
 }
 static int zoneStep(int z, int d) { do z = (z + d + NZONE + 1) % (NZONE + 1); while (z && !zCount[z]); return z; }
-static void row(int i, bool sel, const char *l, const char *r)	/* seven lines of 14 */
+#define ROWH (page == P_ZONE ? LINEH : 13)
+static void row(int i, bool sel, const char *l, const char *r)	/* one of seven lines in the smaller letters */
 {
-	int y = 16 + i * 14;
-	if (sel) setBg(y, 14, T_SEL); else pageBg();
-	box(0, y, 160, 14);
-	if (sel) fill(0, y, 3, 14, th[T_ACC]);
+	int y = LISTY + i * ROWH;
+	if (sel) setBg(y, ROWH, T_SEL); else pageBg();
+	box(0, y, 160, ROWH);
+	if (sel) fill(0, y, 3, ROWH, th[T_ACC]);
 	u16 c = sel ? th[T_INK] : th[T_NAME];
 	text(&FS, 7, y + 1, l, c, c);
-	c = sel ? th[T_INK] : mix(bgAt(y + 7), th[T_INK], 3, 4);
+	c = sel ? th[T_INK] : mix(bgAt(y + 6), th[T_INK], 3, 4);
 	text(&FS, 155 - width(&FS, r), y + 1, r, c, c);
 }
 static void leavePage(bool tune)
@@ -2265,7 +2273,6 @@ static char lHead[16], lRight[10];
 static const char *lFoot, *lMsg;	/* lMsg: said when there is nothing in the list */
 #define LISTS(p) ((p) == P_QUICK || (p) == P_LIST || (p) == P_HEARD || (p) == P_ZONE || (p) == P_REC)
 #define ROWS (page == P_ZONE ? 6 : 7)
-#define ROWH (page == P_ZONE ? 16 : 14)
 static SMALL void listFill(void)
 {
 	char *p;
@@ -2352,14 +2359,14 @@ static SMALL void listBody(int x)
 	(void)x;
 	int h = ROWH, n = ROWS;
 	head(lHead, lRight);
-	pageBg(); box(0, 14, 160, 2);
+	pageBg(); box(0, HEAD, 160, LISTY - HEAD);
 	for (int i = 0; i < n; i++) {
-		int y = 16 + i * h, w = rw[i].how;
+		int y = LISTY + i * h, w = rw[i].how;
 		if (!w) { pageBg(); box(0, y, 160, h); }
-		else if (h == 16) line(y, (w & 3) == 2, rw[i].l, rw[i].r, w & 8 ? 2 : 1);
+		else if (h == LINEH) line(y, (w & 3) == 2, rw[i].l, rw[i].r, w & 8 ? 2 : 1);
 		else row(i, w == 2, rw[i].l, rw[i].r);
 	}
-	pageBg(); box(0, 16 + n * h, 160, 2);
+	pageBg(); box(0, LISTY + n * h, 160, FOOT - LISTY - n * h);
 	if (lMsg) text(&FS, 80 - width(&FS, lMsg) / 2, 54, lMsg, th[T_NAME], th[T_NAME]);
 	foot(lFoot);
 	if (note) drawNote();
@@ -2371,7 +2378,7 @@ static void listDraw(bool all)	/* everything, or only the lines that say somethi
 	if (all) banded(listBody, 0, 0, 128);
 	for (int i = 0; i < ROWS; i++) {
 		u16 q = sum16((u8 *)&rw[i], sizeof rw[i]);
-		if (q != rwSum[i] && !all) banded(listBody, 0, 16 + i * ROWH, ROWH);
+		if (q != rwSum[i] && !all) banded(listBody, 0, LISTY + i * ROWH, ROWH);
 		rwSum[i] = q;
 	}
 }
@@ -2382,18 +2389,18 @@ static SMALL void pageBody(int arg)
 	switch (page) {
 	case P_WX: {
 		head("WEATHER", wxOnly ? "ALERT ONLY" : "");
-		setBg(14, 114, wxAlert ? T_SEL : T_UP);
-		box(0, 14, 160, 114);
+		setBg(HEAD, 128 - HEAD, wxAlert ? T_SEL : T_UP);
+		box(0, HEAD, 160, 128 - HEAD);
 		b[0] = 'W'; b[1] = 'X'; b[2] = '1' + set.wx; b[3] = 0;
-		text(&FM, 14, 20, b, th[T_ACC], th[T_ACC]);
-		if (wxAlert) text(&FM, 60, 20, "ALERT!", RED, RED);
+		text(&FM, 14, 24, b, th[T_ACC], th[T_ACC]);
+		if (wxAlert) text(&FM, 60, 24, "ALERT!", RED, RED);
 		freq(b, 16200000 + wxF[set.wx], 3);
-		text(&FB, 14, 42, b, rxOpen ? GREEN : th[T_DIG + 1], rxOpen ? GREEN : th[T_DIG]);
-		text(&FS, 118, 48, "MHz", th[T_INK], th[T_INK]);
+		text(&FB, 14, 45, b, rxOpen ? GREEN : th[T_DIG + 1], rxOpen ? GREEN : th[T_DIG]);
+		text(&FS, 118, 51, "MHz", th[T_INK], th[T_INK]);
 		const char *l1 = wxAlert ? "Weather alert. Stay on," : wxOnly ? "Silent until an alert" : "NOAA weather radio";
 		text(&FS, 14, 84, l1, th[T_NAME], th[T_NAME]);
 		if (wxAlert) text(&FS, 14, 96, "the message comes now.", th[T_NAME], th[T_NAME]);
-		text(&FS, 14, 114, "* alert only   EXIT back", th[T_INK], th[T_INK]);
+		text(&FS, 14, FOOT + 1, "* alert only   EXIT back", th[T_INK], th[T_INK]);
 		break; }
 	case P_FM: {
 		int i;
@@ -2408,14 +2415,14 @@ static SMALL void pageBody(int arg)
 			p = num(t, at, 1); *p++ = '/'; num(p, all, 1);
 		}
 		head("FM RADIO", t);
-		setBg(14, 114, T_UP);
-		box(0, 14, 160, 114);
-		if (b[0]) text(&FM, 80 - width(&FM, b) / 2, 44, b, th[T_ACC], th[T_ACC]);	/* its name, under the frequency */
+		setBg(HEAD, 128 - HEAD, T_UP);
+		box(0, HEAD, 160, 128 - HEAD);
+		if (b[0]) text(&FM, 80 - width(&FM, b) / 2, 45, b, th[T_ACC], th[T_ACC]);	/* its name, under the frequency */
 		if (typedN) { for (i = 0; i < typedN; i++) b[i] = typed[i]; b[i] = '_'; b[i + 1] = 0; }
 		else { p = num(b, set.fm / 10, 1); *p++ = '.'; num(p, set.fm % 10, 1); }
-		text(&FB, 14, 19, b, GREEN, GREEN);
-		text(&FS, 104, 25, "MHz", th[T_INK], th[T_INK]);
-		if (fmPlay) for (i = 0; i < 9; i++) fill(130 + i * 3, 35 - i, 2, 2 + i, i < fmBars ? GREEN : th[T_NAME]);
+		text(&FB, 14, 24, b, GREEN, GREEN);
+		text(&FS, 104, 30, "MHz", th[T_INK], th[T_INK]);
+		if (fmPlay) for (i = 0; i < 9; i++) fill(130 + i * 3, 40 - i, 2, 2 + i, i < fmBars ? GREEN : th[T_NAME]);
 		for (i = 0; i < 21; i++) fill(16 + i * 129 / 20, 64 - (i % 5 == 2 ? 3 : 0), 1, i % 5 == 2 ? 6 : 3, th[T_NAME]);	/* the dial, 88 to 108 */
 		fill(14, 67, 132, 1, th[T_NAME]);
 		fill(14 + (set.fm - 875) * 129 / 205, 60, 3, 10, th[T_ACC]);
@@ -2453,21 +2460,21 @@ static SMALL void pageBody(int arg)
 		}
 		p = str(t, fmList ? "# freq   * seek   MENU " : "# list   * seek   MENU ");
 		str(p, st < 0 ? "save" : "remove");
-		text(&FS, 9, 114, t, th[T_INK], th[T_INK]);
+		text(&FS, 9, FOOT + 1, t, th[T_INK], th[T_INK]);
 		break; }
 	case P_COPY:
 		head("COPY FREQUENCY", "");
-		setBg(14, 114, T_UP);
-		box(0, 14, 160, 114);
+		setBg(HEAD, 128 - HEAD, T_UP);
+		box(0, HEAD, 160, 128 - HEAD);
 		if (!cp.state) {
-			text(&FM, 14, 34, "Listening...", th[T_ACC], th[T_ACC]);
+			text(&FM, 14, 36, "Listening...", th[T_ACC], th[T_ACC]);
 			text(&FS, 14, 62, "Hold the other radio close", th[T_NAME], th[T_NAME]);
 			text(&FS, 14, 74, "and transmit with it.", th[T_NAME], th[T_NAME]);
-			text(&FS, 14, 114, "EXIT back", th[T_INK], th[T_INK]);
+			text(&FS, 14, FOOT + 1, "EXIT back", th[T_INK], th[T_INK]);
 			break;
 		}
 		freq(b, cp.f, 5);
-		text(&FB, 14, 30, b, GREEN, GREEN);
+		text(&FB, 14, 33, b, GREEN, GREEN);
 		if (cp.state == 1) text(&FM, 14, 62, "Finding the tone...", th[T_ACC], th[T_ACC]);
 		else {
 			p = str(b, cp.tone == 0xFFFF ? "No tone" : isDcs(cp.tone) ? "DCS " : "CTCSS ");
@@ -2475,24 +2482,24 @@ static SMALL void pageBody(int arg)
 			text(&FM, 14, 62, b, th[T_INK], th[T_INK]);
 			text(&FS, 14, 90, "MENU use it   * save it", th[T_NAME], th[T_NAME]);
 		}
-		text(&FS, 14, 114, "EXIT back   0 again", th[T_INK], th[T_INK]);
+		text(&FS, 14, FOOT + 1, "EXIT back   0 again", th[T_INK], th[T_INK]);
 		break;
 	case P_DTMF:
 		head("DTMF CODE", "");
-		setBg(14, 114, T_UP);
-		box(0, 14, 160, 114);
+		setBg(HEAD, 128 - HEAD, T_UP);
+		box(0, HEAD, 160, 128 - HEAD);
 		p = str(b, set.dtmf);
 		str(p, "_");
 		{ int n = p - b; char *q = n > 11 ? b + n - 11 : b; text(&FM, 14, 40, q, th[T_DIG], th[T_DIG]); }
 		text(&FS, 14, 70, "Type it, then hold PTT:", th[T_NAME], th[T_NAME]);
 		text(&FS, 14, 82, "it is sent, then you speak", th[T_NAME], th[T_NAME]);
-		text(&FS, 14, 114, "DOWN delete   EXIT back", th[T_INK], th[T_INK]);
+		text(&FS, 14, FOOT + 1, "DOWN delete   EXIT back", th[T_INK], th[T_INK]);
 		break;
 	case P_NAME:
 		p = num(b, set.ch[set.side] + 1, 3);
 		head("CHANNEL NAME", b);
-		setBg(14, 114, T_UP);
-		box(0, 14, 160, 114);
+		setBg(HEAD, 128 - HEAD, T_UP);
+		box(0, HEAD, 160, 128 - HEAD);
 		for (int i = 0, x = 12; i < 12; i++) {
 			c[0] = nm[i]; c[1] = 0;
 			fill(x, 52, 9, i == nmAt ? 2 : 1, i == nmAt ? th[T_ACC] : GRAY);
@@ -2502,7 +2509,7 @@ static SMALL void pageBody(int arg)
 		text(&FS, 12, 68, "0-9 letters, press again", th[T_NAME], th[T_NAME]);
 		text(&FS, 12, 80, "for the next letter", th[T_NAME], th[T_NAME]);
 		text(&FS, 12, 92, "UP/DOWN place   * delete", th[T_NAME], th[T_NAME]);
-		text(&FS, 12, 114, "MENU save   EXIT back", th[T_INK], th[T_INK]);
+		text(&FS, 12, FOOT + 1, "MENU save   EXIT back", th[T_INK], th[T_INK]);
 	}
 	if (note) drawNote();
 }

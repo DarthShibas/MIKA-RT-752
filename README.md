@@ -1,6 +1,6 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.13 for the Radtel RT-752
+# MIKA v2.14 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
@@ -8,7 +8,8 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 > **How far it is tested.** v2.13 runs on one real radio. Receiving, transmitting on 2 m, 1.25 m and 70 cm, VOX, FM radio, RDS, weather
 > alert, scan, the spectrum, the themes, the zone for each side, the menu, the recorder, the vibration, and reading and writing were tried
-> there one by one, and the power was measured. Make the full backup first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
+> there one by one, and the power was measured. The new places on the screen in v2.14 were only seen in an emulator. Make the full backup
+> first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start picture, main screen with a zone on A and on B, receiving, channel list, the menu with its groups, settings and choices, spectrum, weather radio, FM radio and key list](images/screens.png)
 
@@ -56,16 +57,12 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - Vibration when a signal comes, for half a second, one or two seconds, and at every stop of the scan
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.13
+## New in v2.14
 
-- **The spectrum scans the whole band, and then stops.** No signal stops it before the end. It says how far it is, and then how many peaks there are
-- **UP and DOWN go from peak to peak** of the finished picture and play them, from the last one on to the first. If a peak has gone silent, it waits
-  there until it comes back
-- **UP or DOWN held: a new scan of the whole band,** from its start. So do 2 and 5 for another band, and opening the spectrum
-- **6 and 9 go down to 0 dB,** instead of 7. At 0 dB every little peak counts
-- "SEARCH" is now called "SCAN"
-- Fixed: UP or DOWN pressed too early while a signal played left it at "SEARCH" for good
-- Works on a real radio
+- **The top line is easy to read.** The edge of the case covers the first rows of the screen, about five when you look from above. The line at the top
+  is now six rows lower, on every screen: battery, squelch and the titles of menus, lists and pages
+- Everything else has moved together a little, so nothing is missing: as many lines in every list, and letters of the same size
+- Tested in an emulator, not on a real radio yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -75,7 +72,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
    just switched on. Switched on normally, MIKA refuses an update.
-4. Choose **Install MIKA v2.13**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.14**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -162,7 +159,7 @@ of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
 
 ```
 gcc -O2 -w -o emu752 source/emulator/emu752.c -lm
-python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.13_RT-752.bin
+python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.14_RT-752.bin
 python3 source/tools/test.py ./emu752 mcu.bin spi.bin
 python3 source/tools/cable.py ./emu752 mcu.bin spi.bin
 ```

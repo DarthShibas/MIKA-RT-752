@@ -2,6 +2,13 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.14
+
+- **The top line is easy to read.** The edge of the case covers the first rows of the screen, about five when you look from above. The line at the top
+  is now six rows lower, on every screen: battery, squelch and the titles of menus, lists and pages
+- Everything else has moved together a little, so nothing is missing: as many lines in every list, and letters of the same size
+- Tested in an emulator, not on a real radio yet
+
 ## v2.13
 
 - **The spectrum scans the whole band, and then stops.** No signal stops it before the end. It says how far it is, and then how many peaks there are
