@@ -1,15 +1,15 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.11 for the Radtel RT-752
+# MIKA v2.12 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
 **This is a personal project.** Anyone is welcome to use it, at their own risk.
 
-> **How far it is tested.** v2.11 runs on one real radio. Receiving, transmitting on 2 m, 1.25 m and 70 cm, VOX, FM radio, RDS, scan, the
-> themes, the zone for each side, the menu, the recorder, the vibration, and reading and writing were tried there one by one, and the power
-> was measured. Every version is tested in an emulator too. Make the full backup first: it brings the old firmware back. Try receiving
-> first, then transmit briefly on low power into a dummy load or a good antenna.
+> **How far it is tested.** v2.11 runs on one real radio. Receiving, transmitting on 2 m, 1.25 m and 70 cm, VOX, FM radio, RDS, weather
+> alert, scan, the themes, the zone for each side, the menu, the recorder, the vibration, and reading and writing were tried there one by
+> one, and the power was measured. What is new in the spectrum of v2.12 has run in an emulator. Make the full backup first: it brings the
+> old firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start picture, main screen with a zone on A and on B, receiving, channel list, the menu with its groups, settings and choices, spectrum, weather radio, FM radio and key list](images/screens.png)
 
@@ -18,7 +18,8 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 - **999 channels, shared by A and B**, instead of 256 for each side. Names, zones, and a channel list on the screen
 - **A zone for A and another for B,** such as LOCAL and SHTF, with the names on the screen. A channel can be in none, one or two of the ten zones
 - **A menu that is easy to read:** groups, large letters, and a list of all the choices for each setting
-- **Spectrum** of one whole band at a time. UP and DOWN go from signal to signal, not to noise, and play what is there
+- **Spectrum** of one whole band at a time. In another band it looks for a signal by itself and plays it. UP and DOWN go from signal to signal,
+  not to noise, and held they search until there is one
 - **FM broadcast with RDS:** 40 stations with names, the song or show, and the call letters. `#` goes from the frequency to the station list
 - **Weather radio** that finds the strongest NOAA channel, and an alert that listens for the 1050 Hz tone
 - **Recorder** for the calls you receive, up to about 4 minutes 45 seconds. KITSUNE CPS 2.95 gets them to the Mac and saves them as sound files
@@ -56,12 +57,14 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - Vibration when a signal comes, for half a second, one or two seconds, and at every stop of the scan
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.11
+## New in v2.12
 
-- **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two
-- All other powers are as before
-- Runs on a real radio, and Low on 70 cm measured 1.17 W there
-- VOX, which has been there since v1.4, is confirmed on a real radio too
+- **Spectrum, 6 and 9:** the level a signal must have changes at once, by 3 dB for each press. The red line moves, and the number is at the top
+  right for a moment. Before, one press did nothing, and more of them only showed after the next sweep
+- **Spectrum, 2 and 5:** in another band it looks for a signal by itself, plays it, and keeps looking until there is one
+- **Spectrum, UP and DOWN held:** a new search. It leaves the signal that plays and goes on in that direction until it finds another one
+- While a signal plays, 6 and 9 also set how strong it has to stay
+- Tested in an emulator, not on a real radio yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -71,7 +74,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
    just switched on. Switched on normally, MIKA refuses an update.
-4. Choose **Install MIKA v2.11**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.12**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -100,8 +103,9 @@ plays one and stops it, and `*` deletes it.
 
 **In the weather radio:** UP, DOWN and 1 to 7 choose the channel, and `*` keeps it silent until there is an alert.
 
-**In the spectrum:** UP and DOWN next signal, 2 and 5 band, 6 and 9 the level a signal must have, 3 FM or AM, 7 lets go of a signal,
-MENU takes it along, EXIT leaves.
+**In the spectrum:** UP and DOWN go to the next signal; held, they leave the one that plays and search until there is another one. 2 and 5 change
+the band, and it looks for a signal there by itself. 6 and 9 raise and lower the red line, which a signal has to reach: 3 dB each, 7 to 40 dB
+above the noise. 3 FM or AM, 7 lets go of a signal, MENU takes it along, EXIT leaves.
 
 **In the FM radio:** UP, DOWN and the knob tune, or go through the list; held, they look for a station. `*` the next one up, `#` list or
 frequency (in the list, its number is at the top right), MENU saves or removes, digits type a frequency, EXIT or hold 0 leaves. The yellow keys always go through the list.
@@ -156,7 +160,7 @@ of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
 
 ```
 gcc -O2 -w -o emu752 source/emulator/emu752.c -lm
-python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.11_RT-752.bin
+python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.12_RT-752.bin
 python3 source/tools/test.py ./emu752 mcu.bin spi.bin
 python3 source/tools/cable.py ./emu752 mcu.bin spi.bin
 ```

@@ -2,12 +2,21 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.12
+
+- **Spectrum, 6 and 9:** the level a signal must have changes at once, by 3 dB for each press. The red line moves, and the number is at the top
+  right for a moment. Before, one press did nothing, and more of them only showed after the next sweep
+- **Spectrum, 2 and 5:** in another band it looks for a signal by itself, plays it, and keeps looking until there is one
+- **Spectrum, UP and DOWN held:** a new search. It leaves the signal that plays and goes on in that direction until it finds another one
+- While a signal plays, 6 and 9 also set how strong it has to stay
+- Tested in an emulator, not on a real radio yet
+
 ## v2.11
 
 - **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two
 - All other powers are as before
 - Runs on a real radio, and Low on 70 cm measured 1.17 W there
-- VOX, which has been there since v1.4, is confirmed on a real radio too
+- VOX and the weather alert, which have been there for longer, are confirmed on a real radio too
 
 ## v2.10
 

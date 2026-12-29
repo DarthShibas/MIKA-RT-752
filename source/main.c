@@ -873,6 +873,10 @@ static int wish;	/* UP or DOWN pressed before there was a picture */
 static u16 specPts;
 static u32 specF;
 static bool held, listen, restart;
+/* Another band was chosen, or UP or DOWN was held: look for a signal in this direction, sweep after sweep, until there is one.
+ * From this column on, -1: from the lower end; and not the signal in this one, which was just left */
+static int hunt, huntFrom, huntSkip;
+static u8 huntKey;	/* the key that is still held */
 static void cable(void);
 static bool fmStart(void);
 static void openPage(int p);
@@ -976,10 +980,29 @@ static void specBar(int c)
 	if (sel) fill(x, SPY - 3, w, 2, m); else box(x, SPY - 3, w, 2);
 }
 static void specBars(void) { for (int i = 0; i < specN; i++) { specBar(i); feed(); } }
+static const char *specSt = "";	/* what it is doing, at the top right */
+static u32 levelAt;	/* the level is shown there for a moment */
 static void specState(const char *s)
 {
+	specSt = s;
+	levelAt = 0;
 	setBg(0, 14, T_ST);
 	field(&FS, 96, 2, 60, s, GREEN, true);
+}
+static void specLevel(int d)	/* how far above the noise a signal has to be: the red line moves at once */
+{
+	char b[8], *p = b;
+	if (margin + d < 14 || margin + d > 80) d = 0;
+	margin += d;
+	if (passNo) {	/* else it comes with the end of the first sweep */
+		for (int c = 0; c < specN; c++) { int v = redAt[c] + d; redAt[c] = v > 250 ? 250 : v; }
+		specBars();
+	}
+	if (held) closeAt = redAt[specAt] - 10;	/* and what is playing has to be that strong too */
+	*p++ = '+'; p = num(p, margin / 2, 1); str(p, " dB");
+	setBg(0, 14, T_ST);
+	field(&FS, 96, 2, 60, b, th[T_INK], true);
+	levelAt = ms | 1;
 }
 static void specRead(void)	/* the numbers below the picture */
 {
@@ -1032,11 +1055,13 @@ static void specStart(void)
 	specF = d->from;
 	specTune();
 	banded(specFrame, 0, 0, 128);
+	specState(hunt ? "SEARCH" : "");
 	settle();
 	passes = specPts > 160 ? 1 + (u32)specPts * ((falls ? 5 : dwell) + 1) / 3000 : 1;	/* wide bands: a part of the steps in each sweep */
 }
 static bool specBreak(void)	/* true: stop what you are doing */
 {
+	if (levelAt && ms - levelAt > 1500) specState(specSt);
 	saveTask();
 	cable();
 	keys();
@@ -1056,21 +1081,35 @@ static bool isSignal(int c)	/* not just a peak of the noise: it has to stay */
 }
 static void nextSignal(int way)
 {
-	int c = specAt;
-	if (passNo <= (specPts > 160 ? passes : 0)) { wish = way; specState("SEARCH"); return; }
+	int c = hunt ? huntFrom : specAt;
+	if (!hunt && passNo <= (specPts > 160 ? passes : 0)) { wish = way; specState("SEARCH"); return; }
 	mute();
-	specState("SEARCH");
+	if (!hunt) specState("SEARCH");
 	for (int n = 0; n < specN; n++) {
-		if (keyNow != KNONE) { specState(""); listen = held; return; }	/* another key: stop looking */
+		if (keyNow == KNONE) huntKey = KNONE;
+		else if (keyNow != huntKey) { if (!hunt) specState(""); listen = held; return; }	/* another key: stop looking */
 		c = (c + specN + way) % specN;
+		if (hunt && c >= huntSkip - 1 && c <= huntSkip + 1) continue;
 		if (lvl[c] >= redAt[c] && (!c || lvl[c] >= lvl[c - 1]) && (c == specN - 1 || lvl[c] > lvl[c + 1]) && isSignal(c)) {
 			specPick(c);
 			held = listen = true;
+			hunt = 0;
 			return;
 		}
 	}
-	specState("NONE");
+	if (!hunt) specState("NONE");
 	listen = held;
+}
+static void specHunt(int way)	/* UP or DOWN held: on to another signal, however long it takes */
+{
+	held = false;
+	hunt = way;
+	huntFrom = huntSkip = specAt;
+	huntKey = keyNow;
+	specBar(specAt);
+	specRead();
+	specState("SEARCH");
+	if (passNo) nextSignal(way);
 }
 static void center(void)	/* the steps can lie beside a signal: find its middle */
 {
@@ -1098,7 +1137,7 @@ static void listenTo(void)
 		fmStop();
 		if (!specOn || txOn) return;
 		specTune();
-		specState(held ? "HOLD" : "");
+		specState(held ? "HOLD" : hunt ? "SEARCH" : "");
 		return;
 	}
 	cur[s] = specChan();
@@ -1117,7 +1156,7 @@ static void listenTo(void)
 	if (!specOn || txOn) return;
 	specTune();
 	rxOpen = false;
-	specState(held ? "HOLD" : "");
+	specState(held ? "HOLD" : hunt ? "SEARCH" : "");
 }
 static void specDone(int c, int v, u16 best, bool first)
 {
@@ -1166,8 +1205,8 @@ static void specSweep(void)
 	if (!held && (first || lvl[top] > lvl[specAt] + 6)) specAt = top;
 	if (!held) { specF = specFreq(spt[specAt]); specRead(); }
 	specBars();
-	if (wish && passNo > (specPts > 160 ? passes : 0)) {
-		int w = wish;
+	if (hunt || (wish && passNo > (specPts > 160 ? passes : 0))) {
+		int w = hunt ? hunt : wish;
 		wish = 0;
 		nextSignal(w);
 		while (listen && specOn && !restart) { center(); listenTo(); }
@@ -1184,17 +1223,21 @@ static void specOpen(void)
 	rfRx(s);
 	mute();
 	specOn = restart = true;
+	hunt = 0;
 }
+static void specBand(void) { restart = true; hunt = 1; huntFrom = -1; huntSkip = -9; }	/* it looks for a signal by itself */
 static void specKey(int k)
 {
 	int s = set.side;
+	if (hunt && k != K6 && k != K9 && k != K3) { hunt = 0; specState(""); }
+	huntKey = KNONE;
 	switch (k) {
 	case KUP: nextSignal(1); return;
 	case KDOWN: nextSignal(-1); return;
-	case K2: bandNo = (bandNo + 1) % NBAND; restart = true; return;
-	case K5: bandNo = (bandNo + NBAND - 1) % NBAND; restart = true; return;
-	case K6: if (margin < 80) margin += 4; specBars(); return;
-	case K9: if (margin > 12) margin -= 4; specBars(); return;
+	case K2: bandNo = (bandNo + 1) % NBAND; specBand(); return;
+	case K5: bandNo = (bandNo + NBAND - 1) % NBAND; specBand(); return;
+	case K6: specLevel(6); return;	/* 3 dB */
+	case K9: specLevel(-6); return;
 	case K3: specAm = specAm == 2 ? 1 : 2; listen = held; specRead(); return;
 	case K7: held = false; specState(""); specRead(); return;
 	case KMENU:	/* take it along */
@@ -2921,8 +2964,9 @@ static void keys(void)
 	}
 	if (txOn && !voxTx && keyNow == KNONE) txEnd();
 	if (done || ms - heldAt <= 700) return;
+	if ((down == KUP || down == KDOWN) && specOn) { done = true; light(); if (!locked) { beep(1500, 40); specHunt(down == KUP ? 1 : -1); } return; }
 	if ((down == KUP || down == KDOWN) && page == P_FM && !menuOn) { done = true; light(); if (!locked) { fmSeek(down == KUP ? 1 : -1); touchSet(); } return; }
-	if (down == KUP || down == KDOWN) { heldAt = ms - 600; light(); if (!locked && !specOn) { if (menuOn) menuKey(down); else if (page) pageKey(down); else stepKey(down == KUP ? 1 : -1); } return; }
+	if (down == KUP || down == KDOWN) { heldAt = ms - 600; light(); if (!locked) { if (menuOn) menuKey(down); else if (page) pageKey(down); else stepKey(down == KUP ? 1 : -1); } return; }
 	done = true;
 	light();
 	beep(1500, 40);

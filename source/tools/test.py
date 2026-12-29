@@ -66,6 +66,28 @@ run("VFO 230 MHz", B + VFO + keys("230000") + P % 400, lambda r: r["on"] == 0)
 run("33 cm only receives", B + VFO + keys("906500") + P % 400, lambda r: r["on"] == 0 and "BKW 39=0567" in r["text"])
 SP = "settle 4\nalso 14694000 170\nalso 125200000 170\n" + B + "mat 5 3 900 900\n"
 run("spectrum waits for the meter, finds the signal and gives the gain back", SP + "run 4000\nmat 2 2 90 1500\n", lambda r: r["on"] == 0 and "PC15=1" in r["text"].split("BKW 7e=b03e")[-1] and "BKW 7e=303e" in r["text"].split("BKW 7e=b03e")[-1])
+WEAK = "settle 4\nalso 14700000 118\n" + B + "mat 5 3 900 7000\n%smat 2 2 90 2500\n"
+plays = lambda r: "BKW 30=bff1" in r["text"].split("MARK")[-1]
+run("a weak signal in the spectrum is played", WEAK % "echo MARK\n", plays)
+run("6 raises the level at once: it isn't any more", WEAK % ("mat 0 2 90 300\n" * 6 + "echo MARK\n"), lambda r: not plays(r))
+run("and 9 lowers it again", WEAK % ("mat 0 2 90 300\n" * 6 + "mat 4 2 90 300\n" * 6 + "echo MARK\n"), plays)
+HUNT = "settle 4\n%s" + B + "mat 5 3 900 3000\necho MARK\nmat 1 1 90 %d\n"
+run("another band of the spectrum: it plays a signal by itself", HUNT % ("also 15400000 150\n", 6000), plays)
+run("also one that comes later", HUNT % ("", 6000) + "also 15300000 150\nrun 6000\n", plays)
+run("and stays silent without one", HUNT % ("", 12000), lambda r: not plays(r))
+def stops(r):  # where it listened, one after the other: the frequency that was set last before the sound came on
+    L, lo, hi = [], 0, 0
+    for l in r["text"].split("MARK")[-1].splitlines():
+        m = re.match(r"BKW (38|39|30)=(\w+)", l)
+        if m and m[1] == "38": lo = int(m[2], 16)
+        elif m and m[1] == "39": hi = int(m[2], 16)
+        elif m and m[2] == "bff1" and (not L or L[-1] != (hi << 16 | lo) // 1000): L.append((hi << 16 | lo) // 1000)
+    return L
+TWO = "also 15200000 150\nalso 15400000 150\nalso 15540000 150\n"
+run("UP held: on to the next one", HUNT % (TWO, 5000) + "mat 2 2 900 4000\n" * 2, lambda r: stops(r) == [15200, 15400, 15540])
+run("DOWN held: the other way round", HUNT % (TWO, 5000) + "mat 2 1 900 4000\n" * 2, lambda r: stops(r) == [15200, 15540, 15400])
+run("not back to the only one there is, but to another when it comes", HUNT % ("also 15400000 150\n", 5000) + "mat 2 2 900 6000\nalso 15200000 150\nrun 6000\n", lambda r: stops(r) == [15400, 15200])
+run("EXIT ends the search and the spectrum", HUNT % ("", 1000) + "mat 3 3 90 1500\n" + P % 400, lambda r: r["on"] == 1 and off(r))
 run("23 cm spectrum, then PTT", SP + "mat 0 1 90 200\n" * 5 + "run 9000\nmat 3 0 90 500\n" + P % 400, lambda r: r["on"] == 0 and "BKW 39=0776" in r["text"])
 run("GMRS in the VFO", B + VFO + keys("462550") + P % 400, lambda r: r["on"] == 1 and off(r))
 run("GMRS repeater input in the VFO", B + VFO + keys("467675") + P % 400, lambda r: r["on"] == 1 and off(r))
