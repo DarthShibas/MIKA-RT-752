@@ -7,7 +7,7 @@ Newest first. What the current version does as a whole is on the [front page](RE
 - **The top line is easy to read.** The edge of the case covers the first rows of the screen, about five when you look from above. The line at the top
   is now six rows lower, on every screen: battery, squelch and the titles of menus, lists and pages
 - Everything else has moved together a little, so nothing is missing: as many lines in every list, and letters of the same size
-- Tested in an emulator, not on a real radio yet
+- Confirmed on a real radio
 
 ## v2.13
 

@@ -6,10 +6,10 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 **This is a personal project.** Anyone is welcome to use it, at their own risk.
 
-> **How far it is tested.** v2.13 runs on one real radio. Receiving, transmitting on 2 m, 1.25 m and 70 cm, VOX, FM radio, RDS, weather
-> alert, scan, the spectrum, the themes, the zone for each side, the menu, the recorder, the vibration, and reading and writing were tried
-> there one by one, and the power was measured. The new places on the screen in v2.14 were only seen in an emulator. Make the full backup
-> first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
+> **How far it is tested.** v2.14 runs on one real radio. Receiving, transmitting on 2 m, 1.25 m and 70 cm, VOX, FM radio, RDS, weather
+> alert, scan, the spectrum, the screen, the themes, the zone for each side, the menu, the recorder, the vibration, and reading and writing
+> were tried there one by one, and the power was measured. Every version is tested in an emulator too. Make the full backup first: it brings
+> the old firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start picture, main screen with a zone on A and on B, receiving, channel list, the menu with its groups, settings and choices, spectrum, weather radio, FM radio and key list](images/screens.png)
 
@@ -62,7 +62,7 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - **The top line is easy to read.** The edge of the case covers the first rows of the screen, about five when you look from above. The line at the top
   is now six rows lower, on every screen: battery, squelch and the titles of menus, lists and pages
 - Everything else has moved together a little, so nothing is missing: as many lines in every list, and letters of the same size
-- Tested in an emulator, not on a real radio yet
+- Confirmed on a real radio
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
