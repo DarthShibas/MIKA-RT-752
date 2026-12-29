@@ -2,12 +2,19 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.11
+
+- **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two and is calculated from
+  them: 0.9 to 1.2 W
+- All other powers are as before
+- Tested in an emulator. The new level hasn't been measured yet
+
 ## v2.10
 
 - **Low on 70 cm is about 1 W,** as on 2 m. It measured 2.95 W with v2.9. The new level is calculated from that measurement
 - **GMRS channels 8 to 14 transmit with less power too,** so that they stay below Low and within the half watt they are allowed
 - Medium and High, and everything on 2 m and 1.25 m, are as before
-- Tested in an emulator. The new levels haven't been measured yet
+- Measured on one radio: Low on 70 cm makes 0.59 W, less than it should
 
 ## v2.9
 

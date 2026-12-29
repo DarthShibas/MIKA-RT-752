@@ -267,11 +267,11 @@ static bool between(u32 f) { return gmrs(f) && (f - 46255000) % 2500; }
 static u8 txPower(const Chan *k) { return !between(k->tx) ? k->pwr : k->tx > 46700000 ? 3 : k->pwr ? 1 : 0; }	/* 0 low, 1 medium, 2 high, 3 half a watt */
 /* The same on every MIKA and KITSUNE radio: low 1 W, medium half of high, high all the radio has. Low and medium are so much of
  * the factory's own levels, in 200ths. Measured with v2.9: on 2 m 1.1 W with 170, 6.95 W with 207, and high 12.5 W; on 70 cm 2.95 W
- * with 192, 6.65 W with 193, and high 10.92 W. 132 for low on 70 cm comes from these. On 1.25 m the radio hasn't got a watt, and they
- * stay as they are */
+ * with 192, 6.65 W with 193, and high 10.92 W; with v2.10 0.59 W with 132. So 1 W on 70 cm is at about 148. On 1.25 m the radio hasn't
+ * got a watt, and they stay as they are */
 static u8 txDrive(const Chan *k)
 {
-	static const u8 part[2][2] = { { 170, 207 }, { 132, 193 } };
+	static const u8 part[2][2] = { { 170, 207 }, { 148, 193 } };
 	u8 p = txPower(k), v = pwrCal[p];
 	return p > 1 || (k->tx > 17400000 && k->tx < 30000000) ? v : v * part[k->tx > 30000000][p] / 200;
 }

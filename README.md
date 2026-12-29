@@ -1,13 +1,13 @@
 <img src="images/icon.png" width="128" alt="MIKA">
 
-# MIKA v2.10 for the Radtel RT-752
+# MIKA v2.11 for the Radtel RT-752
 
 Free, open-source firmware for the Radtel RT-752, written from scratch. Independent and unofficial: not made or endorsed by Radtel.
 
 **This is a personal project.** Anyone is welcome to use it, at their own risk.
 
-> **How far it is tested.** v2.9 runs on one real radio: reading and writing, the vibration, the recorder, the zone for each side and the
-> menu work there. v2.10 only changes the power of Low on 70 cm and has run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
+> **How far it is tested.** v2.10 runs on one real radio: reading and writing, the vibration, the recorder, the zone for each side and the
+> menu work there. v2.11 only changes the power of Low on 70 cm and has run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
 > 70 cm, FM radio, RDS, scan and the themes were tried on the real radio one by one, and the power was measured; VOX wasn't tried. Make
 > the full backup first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a
 > good antenna.
@@ -56,12 +56,12 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - Vibration when a signal comes, for half a second, one or two seconds, and at every stop of the scan
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
-## New in v2.10
+## New in v2.11
 
-- **Low on 70 cm is about 1 W,** as on 2 m. It measured 2.95 W with v2.9. The new level is calculated from that measurement
-- **GMRS channels 8 to 14 transmit with less power too,** so that they stay below Low and within the half watt they are allowed
-- Medium and High, and everything on 2 m and 1.25 m, are as before
-- Tested in an emulator. The new levels haven't been measured yet
+- **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two and is calculated from
+  them: 0.9 to 1.2 W
+- All other powers are as before
+- Tested in an emulator. The new level hasn't been measured yet
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -71,7 +71,7 @@ All versions are in [CHANGELOG.md](CHANGELOG.md).
 2. Open **Firmware** and make the full backup, with the radio switched on normally.
 3. **Update mode:** switch off, hold **PTT**, and switch on. The screen says FIRMWARE UPDATE. A radio that still has Radtel's firmware is
    just switched on. Switched on normally, MIKA refuses an update.
-4. Choose **Install MIKA v2.10**. The factory's loader writes it, with a dark screen.
+4. Choose **Install MIKA v2.11**. The factory's loader writes it, with a dark screen.
 
 **If an update broke off**, or the radio doesn't start: switch off, hold **PTT and both side keys**, and switch on. That mode is never
 overwritten, so an update can always be repeated.
@@ -116,7 +116,7 @@ All settings are in the radio's menu and in KITSUNE CPS, in the same groups.
 | 1.25 m | **0.07 W** | **0.3 W** | **0.35 W** |
 
 Low is 1 W, Medium about half of High, and High all the radio has, as on every MIKA and KITSUNE radio. Nothing else can be chosen. Bold is
-measured on one radio with v2.9. Low on 70 cm is calculated from that. For 1.25 m the radio has no power stage of its own.
+measured on one radio with v2.9. Low on 70 cm is calculated from two measurements, one above and one below it. For 1.25 m the radio has no power stage of its own.
 
 GMRS channels 8 to 14 (467.5625 to 467.7125 MHz) always transmit narrow and have a level of their own below Low, for the half watt that
 FCC 95.1767 allows. The level before v2.10 was higher, and measured 0.29 to 0.3 W; the new one hasn't been measured.
@@ -150,7 +150,7 @@ of v2.1). No backup of a radio is needed: `fixture.py` makes up the memory.
 
 ```
 gcc -O2 -w -o emu752 source/emulator/emu752.c -lm
-python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.10_RT-752.bin
+python3 source/tools/fixture.py mcu.bin spi.bin firmware/MIKA_v2.11_RT-752.bin
 python3 source/tools/test.py ./emu752 mcu.bin spi.bin
 python3 source/tools/cable.py ./emu752 mcu.bin spi.bin
 ```
