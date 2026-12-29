@@ -63,7 +63,7 @@ Newest first. What the current version does as a whole is on the [front page](RE
 - When it refuses, nothing is changed. The screen says "Hold PTT and switch on", and KITSUNE CPS 2.61 explains it too
 - "Update mode" is gone from the menu, because it worked without PTT. The other menu numbers stay, only About moved up to 65
 - Reading and writing channels, and the full backup, still work with the radio switched on normally
-- Tested in an emulator, not on a real radio yet
+- Installing with PTT held works on a real radio, with every version since. The refusal without PTT was tested in an emulator
 
 ## v2.5
 
@@ -89,14 +89,14 @@ The whole program was read line by line, for mistakes and for what is no longer 
 - **PTT while the spectrum plays FM radio** has the transmitter's supply on from the first moment, and a DTMF code can be sent with a
   side key that is PTT for side B
 - **Gone:** the code that took over settings from v0.1 to v0.4. Who still has one of these begins with the standard settings; the channels stay
-- Tried in an emulator, not on a real radio yet
+- Tried in an emulator first, and on a real radio since v2.5
 
 ## v2.3
 
 - **FM stations look the same on every radio:** `#` goes from the frequency to the station list and back, on the same screen. The number, like
   1/6, is at the top right, and the name under the frequency. The dial has marks, and what RDS says is below it
 - **FIRMWARE UPDATE** instead of UPDATE MODE. That screen and PC LINK look and say the same as on the RT-890
-- Tried in an emulator, not on a real radio yet
+- Tried in an emulator first, and on a real radio since v2.5
 
 ## v2.2
 

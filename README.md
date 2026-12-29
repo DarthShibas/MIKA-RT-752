@@ -25,7 +25,7 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 - **VOX,** with five levels
 - **Copy frequency:** finds the frequency and the CTCSS or DCS tone of a radio that transmits close by
 - **Twelve color themes**, and a very dim standby screen
-- **The same buttons, settings and three powers** as every MIKA and KITSUNE radio. Every button can be changed
+- **The same buttons, settings and three powers** as every MIKA and KITSUNE radio. Almost every button can be changed
 - **Hold PTT and switch on** to update, and only then. The lamp shows reading, writing and scanning
 
 ![Receiving in all twelve themes](images/themes.png)
@@ -52,6 +52,7 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - The radio starts in the zones you chose last. Typing a channel number works outside them too
 - Scan goes on after the signal, after 5 seconds, or stays. UP and DOWN go on in that direction, EXIT ends it where it is
 - Both sides on one screen, S meter, transmit clock, five brightness levels, five microphone levels
+- Startup beep and key beep, each with its own switch
 - Vibration when a signal comes, for half a second, one or two seconds, and at every stop of the scan
 - Dual watch, battery saver, transmit time limit, busy lock, quiet tail, key lock, menu time out, PTT for side B
 
@@ -88,10 +89,15 @@ These are the standard ones. The Buttons page of KITSUNE CPS and the group Butto
 | Top right (two bars), EXIT | Back; switch between A and B | DTMF code |
 | Yellow left | Channel list | FM broadcast |
 | Yellow right | Switch between A and B | Zone of the side in use |
-| Round pad, knob | Channel or frequency | Keeps going |
+| Round pad, knob | Channel or frequency | The pad keeps going |
 | `*` | Scan | Lock the keys |
 | `#` | Channels or VFO | Listen on the repeater's input |
 | 0-9 | Channel number, or frequency in kHz (146520) | 0 FM broadcast, 1 scan, 2 switch A/B, 3 channels or VFO, 4 copy frequency, 5 weather, 6 power, 7 VOX, 8 listen on the repeater's input, 9 last heard |
+
+**In the channel list:** digits jump to a channel, `*` takes it out of the scan or puts it back in, MENU goes there. In the list of recordings, MENU
+plays one and stops it, and `*` deletes it.
+
+**In the weather radio:** UP, DOWN and 1 to 7 choose the channel, and `*` keeps it silent until there is an alert.
 
 **In the spectrum:** UP and DOWN next signal, 2 and 5 band, 6 and 9 the level a signal must have, 3 FM or AM, 7 lets go of a signal,
 MENU takes it along, EXIT leaves.
@@ -109,15 +115,15 @@ All settings are in the radio's menu and in KITSUNE CPS, in the same groups.
 
 | | Low | Medium | High |
 |---|---|---|---|
-| 2 m | **1.1 W** | **6.95 W** | **12.5 W** |
-| 70 cm | **1.17 W** | **6.65 W** | **10.92 W** |
-| 1.25 m | **0.07 W** | **0.3 W** | **0.35 W** |
+| 2 m | 1.1 W | 6.95 W | 12.5 W |
+| 70 cm | 1.17 W | 6.65 W | 10.92 W |
+| 1.25 m | 0.07 W | 0.3 W | 0.35 W |
 
-Low is 1 W, Medium about half of High, and High all the radio has, as on every MIKA and KITSUNE radio. Nothing else can be chosen. Bold is
-measured on one radio. For 1.25 m the radio has no power stage of its own.
+Low is about 1 W, Medium about half of High, and High all the radio has, as on every MIKA and KITSUNE radio. Nothing else can be chosen. All of
+them are measured on one radio. For 1.25 m the radio has no power stage of its own.
 
-GMRS channels 8 to 14 (467.5625 to 467.7125 MHz) always transmit narrow and have a level of their own below Low, for the half watt that
-FCC 95.1767 allows. The level before v2.10 was higher, and measured 0.29 to 0.3 W; the new one hasn't been measured.
+GMRS channels 8 to 14 (467.5625 to 467.7125 MHz) always transmit narrow, with a level of their own, because FCC 95.1767 allows only half a
+watt there. It is set well below Low to stay inside that limit, and hasn't been measured, so expect a short range on these seven channels.
 
 ## When it transmits
 
@@ -135,6 +141,7 @@ Transmit only where you are licensed to.
 - No voice prompts
 - No scrambler: it isn't allowed on the amateur bands
 - No digital voice: this is an analog radio
+- No date or time with a recording: the radio has no clock
 - Frequencies from 1000 MHz can't be typed. The spectrum goes there, and channels from the CPS
 - With VOX on, dual watch and the battery saver pause: the radio has to listen to the microphone all the time
 - How the lamp behaves while the factory's loader writes the firmware is up to that loader

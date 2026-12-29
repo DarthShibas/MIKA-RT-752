@@ -6,7 +6,7 @@
 /* ================= settings and channels ================= */
 enum { S_SQL, S_STEP, S_DUAL, S_THEME, S_LIGHT, S_BEEP, S_TOT, S_BUSY, S_SK1, S_SK2, S_SHOW, S_TAIL, S_MIC, S_ROGER, S_SAVER, S_BRIGHT, S_DIM, S_LAMP, S_WX, S_MENU, S_UD, S_KNOB, S_ZONE, S_RESUME, S_VIB, S_ARS, S_N,
 	S_VOX = S_N, S_HANG, S_REC, S_SDARK, S_ALL };	/* these are kept behind the buttons, where v0.5 to v1.3 have zeros. S_SDARK, the last byte there: bit 0 no lamp while scanning, bit 1 no startup beep */
-enum { H_0, H_S1 = 10, H_S2, H_HASH, H_R, H_MODE, H_L, H_HELD, H_PSTAR = H_HELD, H_PR, H_PHASH, H_PL, H_N };	/* buttons: held down, then four that are pressed. L and R: the yellow keys */
+enum { H_0, H_S1 = 10, H_S2, H_HASH, H_R, H_EXIT, H_L, H_HELD, H_PSTAR = H_HELD, H_PR, H_PHASH, H_PL, H_N };	/* buttons: held down, then four that are pressed. L and R: the yellow keys */
 #define NACT 24
 #define NZONE 10
 typedef struct {	/* 20 bytes; frequencies in 10 Hz */
@@ -265,10 +265,9 @@ static bool isAm(const Chan *k) { return k->am == 2 || (!k->am && k->rx >= 10800
 /* FCC 95.1767: the channels between the main ones are for 5 watts at 462 MHz and for half a watt, narrow, at 467 MHz */
 static bool between(u32 f) { return gmrs(f) && (f - 46255000) % 2500; }
 static u8 txPower(const Chan *k) { return !between(k->tx) ? k->pwr : k->tx > 46700000 ? 3 : k->pwr ? 1 : 0; }	/* 0 low, 1 medium, 2 high, 3 half a watt */
-/* The same on every MIKA and KITSUNE radio: low 1 W, medium half of high, high all the radio has. Low and medium are so much of
- * the factory's own levels, in 200ths. Measured with v2.9: on 2 m 1.1 W with 170, 6.95 W with 207, and high 12.5 W; on 70 cm 2.95 W
- * with 192, 6.65 W with 193, and high 10.92 W; with v2.10 0.59 W with 132,
- * and with v2.11 1.17 W with 148. On 1.25 m the radio hasn't got a watt, and they stay as they are */
+/* The same on every MIKA and KITSUNE radio: low 1 W, medium about half of high, high all the radio has. Low and medium are parts of
+ * the factory's own levels, in 200ths, chosen with a watt meter. Measured: on 2 m 1.1, 6.95 and 12.5 W, on 70 cm 1.17, 6.65 and
+ * 10.92 W. On 70 cm 132 made 0.59 W and 192 made 2.95 W. On 1.25 m the radio hasn't got a watt: the levels stay as they are */
 static u8 txDrive(const Chan *k)
 {
 	static const u8 part[2][2] = { { 170, 207 }, { 148, 193 } };
@@ -334,7 +333,7 @@ static void rfInit(void)
 		u8 v = b[33];
 		pwrCal[l] = v < 20 || v > 220 ? def[l] : v;
 	}
-	pwrCal[3] = pwrCal[0] / 2;	/* always below low on 70 cm, which is about 1 W */
+	pwrCal[3] = pwrCal[0] / 2;	/* well below low, which is about 1 W on 70 cm. Not measured */
 }
 static void rfMic(void) { static const u8 g[] = { 8, 12, 16, 22, 28 }; rfWrite(0x7D, 0xE900 | g[set.v[S_MIC]]); }	/* half dB; 16 is the factory's */
 static const Chan *cc(int s)	/* what this side listens to: with reverse, where the others transmit to the repeater */
@@ -1392,7 +1391,7 @@ static void playTask(void)
 	if (t != at) { at = t; if (page == P_REC && !redraw) listDraw(false); }	/* only its line: the time */
 }
 
-/* ================= menu ================= */
+/* ================= settings of the menu ================= */
 enum { M_SQL, M_STEP, M_PWR, M_BW, M_MODE, M_RXT, M_TXT, M_SHIFT, M_ARS, M_SAVE, M_NAME, M_DEL, M_SCAN, M_CZONE, M_ALLOW, M_ZONE, M_RESUME, M_DUAL, M_WX, M_BUSY, M_TAIL, M_TOT, M_MIC, M_ROGER,
 	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_LAMP, M_SLAMP, M_BEEP, M_SBEEP, M_VIB, M_MENU, M_SAVER, M_SHOW, M_SK1, M_SK2, M_UD, M_KNOB, M_VOX, M_HANG, M_REC, M_RECS, M_KEY, M_ABOUT = M_KEY + H_N, M_N };
 static const char *const mName[M_N] = { "Squelch", "Frequency step", "Power", "Bandwidth", "Mode", "RX tone", "TX tone", "Repeater shift", "Auto shift (VFO)", "Save to channel", "Channel name",
@@ -1550,7 +1549,7 @@ static SMALL void mPut(int i, s32 v)
 	case M_SHIFT: { u32 d = shifts[(v + 1) / 2]; k->tx = v & 1 ? k->rx + d : k->rx - d; break; }
 	case M_SAVE: {
 		Chan c = *k;
-		if (!ham(c.tx) && !gmrs(c.tx) && !set.mr[s]) c.ro = 1;	/* outside the US amateur bands and GMRS: receive only, the CPS can change it */
+		if (!ham(c.tx) && !gmrs(c.tx) && !set.mr[s]) c.ro = 1;	/* outside the US amateur bands and GMRS: receive only, until it is changed in menu 15 or the CPS */
 		char n[13];
 		if (set.mr[s]) memcpy(n, name[s], 13); else freq(n, c.rx, 4);
 		chWrite(v, &c, n);
@@ -1562,7 +1561,19 @@ static SMALL void mPut(int i, s32 v)
 	case M_ABOUT: return;
 	case M_SLAMP: SV(S_SDARK) = (SV(S_SDARK) & 2) | !v; touchSet(); return;
 	case M_SBEEP: SV(S_SDARK) = (SV(S_SDARK) & 1) | (v ? 0 : 2); touchSet(); return;
-	default: if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; } SV(mSet[i] - 1) = v; touchSet(); theme(); if (i == M_REC && !v) recStop(); if (i == M_VOX) applySide(); if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); } if (i == M_MIC) rfMic(); if (i == M_VIB) buzz();	/* this is how it feels */ if (i == M_BRIGHT) lightSet(); if (i == M_SQL) applySide(); return;
+	default:
+		if (ISKEY(i)) { set.k[i - M_KEY] = v; touchSet(); return; }
+		SV(mSet[i] - 1) = v;
+		touchSet();
+		theme();
+		if (i == M_REC && !v) recStop();
+		if (i == M_VOX) applySide();
+		if (i == M_WX && v) { set.wx = wxBest(); loadSide(s); applySide(); }
+		if (i == M_MIC) rfMic();
+		if (i == M_VIB) buzz();	/* this is how it feels */
+		if (i == M_BRIGHT) lightSet();
+		if (i == M_SQL) applySide();
+		return;
 	}
 	reverse = false;
 	if (set.mr[s]) { chWrite(set.ch[s], k, name[s]); if (set.mr[!s] && set.ch[!s] == set.ch[s]) cur[!s] = *k; } else set.vfo[s] = *k;
@@ -1595,7 +1606,7 @@ static SMALL void line(int y, bool sel, const char *l, const char *r, int mark)
 	text(&FS, 155 - w, y + 3, r, c, c);
 }
 
-/* ================= menu ================= */
+/* ================= the menu on the screen ================= */
 /* Groups, the settings of a group, the choices for a setting. The numbers are the same as before there were groups: typing one goes to that setting */
 enum { G_CH, G_RX, G_TX, G_SND, G_SCR, G_KEY, G_ABOUT, G_N };
 static const char *const gName[G_N] = { "Channel", "Receiving", "Transmitting", "Sounds", "Screen", "Buttons", "About" };
@@ -1605,7 +1616,7 @@ static const u8 mOrd[] = { M_PWR, M_RXT, M_TXT, M_SHIFT, M_BW, M_MODE, M_ALLOW, 
 	M_TOT, M_VOX, M_HANG, M_MIC, M_BUSY, M_TAIL, M_ROGER, M_ARS,
 	M_SBEEP, M_BEEP,
 	M_THEME, M_BRIGHT, M_LIGHT, M_DIM, M_SHOW, M_MENU, M_LAMP, M_SLAMP, M_VIB, M_SAVER,
-	M_SK1, HK(H_S1), M_SK2, HK(H_S2), HK(H_PL), HK(H_L), HK(H_PR), HK(H_R), HK(H_PSTAR), HK(H_PHASH), HK(H_HASH), HK(H_MODE),
+	M_SK1, HK(H_S1), M_SK2, HK(H_S2), HK(H_PL), HK(H_L), HK(H_PR), HK(H_R), HK(H_PSTAR), HK(H_PHASH), HK(H_HASH), HK(H_EXIT),
 	HK(0), HK(1), HK(2), HK(3), HK(4), HK(5), HK(6), HK(7), HK(8), HK(9), M_UD, M_KNOB,
 	M_ABOUT };
 static const u8 gAt[G_N + 1] = { 0, 12, 20, 28, 30, 40, 64, 65 };
@@ -2605,7 +2616,16 @@ static SMALL void pageKey(int k)
 		break;
 	case P_ZONE:
 		if (d) li = zoneStep(li, -d);
-		else if (k == KMENU || k <= K9) { int z = k == KMENU ? li : k; if (z && !zCount[z]) { say("Zone is empty"); break; } leavePage(true); zoneSet(z); static char zn[16]; zn[0] = s ? 'B' : 'A'; zn[1] = ' '; zoneName(zn + 2, z); say(zn); }
+		else if (k == KMENU || k <= K9) {
+			static char zn[16];
+			int z = k == KMENU ? li : k;
+			if (z && !zCount[z]) { say("Zone is empty"); break; }
+			leavePage(true);
+			zoneSet(z);
+			zn[0] = s ? 'B' : 'A'; zn[1] = ' ';
+			zoneName(zn + 2, z);
+			say(zn);
+		}
 		break;
 	case P_WX:
 		if (d) wxTune((set.wx + 7 + d) % 7);
@@ -2844,7 +2864,7 @@ static void onKey(int k, bool longPress)
 	if (longPress) {
 		if (k <= K9) actKey(set.k[k]);
 		else if (k == KMENU) openPage(P_QUICK);
-		else if (k == KEXIT) actKey(set.k[H_MODE]);
+		else if (k == KEXIT) actKey(set.k[H_EXIT]);
 		else if (k == KHASH) actKey(set.k[H_HASH]);
 		else if (k == KAB) actKey(set.k[H_R]);
 		else if (k == KX) actKey(set.k[H_L]);
@@ -2931,10 +2951,9 @@ static void __attribute__((noreturn)) loader(void)
 	sfWrite(0, f, 2);
 	for (;;) reboot();
 }
-/* Reading and writing, in the words of the factory's loader, so that every program for this radio works with both. The lamp
- * flashes: green reading, red writing.  Program memory is read here too. To write it the
- * factory's loader takes over, but only in the update mode, with PTT held while switching on. Otherwise the answer is a refusal, which
- * KITSUNE CPS explains, and the screen says what to do */
+/* Reading and writing, in the words of the factory's loader, so that every program for this radio works with both. The lamp flashes:
+ * green reading, red writing. Program memory can be read here too. To write it the factory's loader takes over, but only in the update
+ * mode, with PTT held while switching on. Otherwise the answer is a refusal, which KITSUNE CPS explains, and the screen says what to do */
 static u32 be32(const u8 *p) { return (u32)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 static u8 *const lb = (u8 *)bandPx, *const lInv = (u8 *)bandPx + 1100;	/* a packet; the table turned round */
 static u8 lr;
