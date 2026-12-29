@@ -6,11 +6,10 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 **This is a personal project.** Anyone is welcome to use it, at their own risk.
 
-> **How far it is tested.** v2.10 runs on one real radio: reading and writing, the vibration, the recorder, the zone for each side and the
-> menu work there. v2.11 only changes the power of Low on 70 cm and has run in an emulator. Receiving, transmitting on 2 m, 1.25 m and
-> 70 cm, FM radio, RDS, scan and the themes were tried on the real radio one by one, and the power was measured; VOX wasn't tried. Make
-> the full backup first: it brings the old firmware back. Try receiving first, then transmit briefly on low power into a dummy load or a
-> good antenna.
+> **How far it is tested.** v2.11 runs on one real radio. Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, scan, the
+> themes, the zone for each side, the menu, the recorder, the vibration, and reading and writing were tried there one by one, and the power
+> was measured; VOX wasn't tried. Every version is tested in an emulator too. Make the full backup first: it brings the old firmware back.
+> Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start picture, main screen with a zone on A and on B, receiving, channel list, the menu with its groups, settings and choices, spectrum, weather radio, FM radio and key list](images/screens.png)
 
@@ -58,10 +57,9 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 
 ## New in v2.11
 
-- **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two and is calculated from
-  them: 0.9 to 1.2 W
+- **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two
 - All other powers are as before
-- Tested in an emulator. The new level hasn't been measured yet
+- Runs on a real radio, and Low on 70 cm measured 1.17 W there
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -112,11 +110,11 @@ All settings are in the radio's menu and in KITSUNE CPS, in the same groups.
 | | Low | Medium | High |
 |---|---|---|---|
 | 2 m | **1.1 W** | **6.95 W** | **12.5 W** |
-| 70 cm | about 1 W | **6.65 W** | **10.92 W** |
+| 70 cm | **1.17 W** | **6.65 W** | **10.92 W** |
 | 1.25 m | **0.07 W** | **0.3 W** | **0.35 W** |
 
 Low is 1 W, Medium about half of High, and High all the radio has, as on every MIKA and KITSUNE radio. Nothing else can be chosen. Bold is
-measured on one radio with v2.9. Low on 70 cm is calculated from two measurements, one above and one below it. For 1.25 m the radio has no power stage of its own.
+measured on one radio. For 1.25 m the radio has no power stage of its own.
 
 GMRS channels 8 to 14 (467.5625 to 467.7125 MHz) always transmit narrow and have a level of their own below Low, for the half watt that
 FCC 95.1767 allows. The level before v2.10 was higher, and measured 0.29 to 0.3 W; the new one hasn't been measured.

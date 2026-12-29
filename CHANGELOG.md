@@ -4,10 +4,9 @@ Newest first. What the current version does as a whole is on the [front page](RE
 
 ## v2.11
 
-- **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two and is calculated from
-  them: 0.9 to 1.2 W
+- **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two
 - All other powers are as before
-- Tested in an emulator. The new level hasn't been measured yet
+- Runs on a real radio, and Low on 70 cm measured 1.17 W there
 
 ## v2.10
 
