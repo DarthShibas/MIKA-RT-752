@@ -71,10 +71,7 @@ plays = lambda r: "BKW 30=bff1" in r["text"].split("MARK")[-1]
 run("a weak signal in the spectrum is played", WEAK % "echo MARK\n", plays)
 run("6 raises the level at once: it isn't any more", WEAK % ("mat 0 2 90 300\n" * 6 + "echo MARK\n"), lambda r: not plays(r))
 run("and 9 lowers it again", WEAK % ("mat 0 2 90 300\n" * 6 + "mat 4 2 90 300\n" * 6 + "echo MARK\n"), plays)
-HUNT = "settle 4\n%s" + B + "mat 5 3 900 3000\necho MARK\nmat 1 1 90 %d\n"
-run("another band of the spectrum: it plays a signal by itself", HUNT % ("also 15400000 150\n", 6000), plays)
-run("also one that comes later", HUNT % ("", 6000) + "also 15300000 150\nrun 6000\n", plays)
-run("and stays silent without one", HUNT % ("", 12000), lambda r: not plays(r))
+BAND = "settle 4\n%s" + B + "mat 5 3 900 5000\necho MARK\nmat 1 1 90 %d\n"	# the next band up: 150.8 to 156 MHz
 def stops(r):  # where it listened, one after the other: the frequency that was set last before the sound came on
     L, lo, hi = [], 0, 0
     for l in r["text"].split("MARK")[-1].splitlines():
@@ -83,12 +80,27 @@ def stops(r):  # where it listened, one after the other: the frequency that was 
         elif m and m[1] == "39": hi = int(m[2], 16)
         elif m and m[2] == "bff1" and (not L or L[-1] != (hi << 16 | lo) // 1000): L.append((hi << 16 | lo) // 1000)
     return L
-TWO = "also 15200000 150\nalso 15400000 150\nalso 15540000 150\n"
-run("UP held: on to the next one", HUNT % (TWO, 5000) + "mat 2 2 900 4000\n" * 2, lambda r: stops(r) == [15200, 15400, 15540])
-run("DOWN held: the other way round", HUNT % (TWO, 5000) + "mat 2 1 900 4000\n" * 2, lambda r: stops(r) == [15200, 15540, 15400])
-run("not back to the only one there is, but to another when it comes", HUNT % ("also 15400000 150\n", 5000) + "mat 2 2 900 6000\nalso 15200000 150\nrun 6000\n", lambda r: stops(r) == [15400, 15200])
-run("EXIT ends the search and the spectrum", HUNT % ("", 1000) + "mat 3 3 90 1500\n" + P % 400, lambda r: r["on"] == 1 and off(r))
-run("23 cm spectrum, then PTT", SP + "mat 0 1 90 200\n" * 5 + "run 9000\nmat 3 0 90 500\n" + P % 400, lambda r: r["on"] == 0 and "BKW 39=0776" in r["text"])
+THREE = "also 15200000 150\nalso 15400000 150\nalso 15540000 150\n"; UP, DOWN, AGAIN = "mat 2 2 90 2000\n", "mat 2 1 90 2000\n", "mat 2 2 900 5500\n"
+def steps(r):  # every frequency it was tuned to, in kHz
+    L, lo = [], 0
+    for l in r["text"].split("MARK")[-1].splitlines():
+        m = re.match(r"BKW (38|39)=(\w+)", l)
+        if m and m[1] == "38": lo = int(m[2], 16)
+        elif m: L.append((int(m[2], 16) << 16 | lo) / 100)
+    return L
+run("another band is scanned to its end, and no signal stops it", BAND % (THREE, 6000), lambda r: not plays(r) and set(150800 + 12.5 * i for i in range(417)) <= set(steps(r)))
+run("then it stops", BAND % (THREE, 6000) + "echo MARK\nrun 5000\n", lambda r: not steps(r))
+run("UP: from peak to peak, and from the last to the first", BAND % (THREE, 6000) + UP * 4, lambda r: stops(r) == [15200, 15400, 15540, 15200])
+run("DOWN: the other way round", BAND % (THREE, 6000) + DOWN * 3, lambda r: stops(r) == [15540, 15400, 15200])
+run("UP during the scan: it goes on to the end first", BAND % (THREE, 1200) + "mat 2 2 90 6000\n", lambda r: stops(r) == [15200] and 156000 in steps(r))
+run("UP or DOWN held: the whole band again, from the start, and no signal stops it", BAND % (THREE, 6000) + UP * 2 + "echo MARK\n" + AGAIN, lambda r: not plays(r) and {150800, 153500, 156000} <= set(steps(r)))
+run("and the first peak is the first one again", BAND % (THREE, 6000) + UP * 2 + "echo MARK\n" + AGAIN + UP, lambda r: stops(r) == [15200])
+run("a new signal needs a new scan", BAND % ("", 6000) + "also 15300000 150\n" + UP + "echo MARK\n" + AGAIN + UP, lambda r: stops(r) == [15300])
+run("a peak that is gone: silent, until it comes back", BAND % (THREE, 6000) + "also\necho MARK\n" + UP + "echo WAS\nalso 15200000 150\nrun 1500\n", lambda r: "bff1" not in r["text"].split("MARK")[-1].split("WAS")[0] and stops(r) == [15200])
+run("9 goes down to 0 dB, and then every little peak counts", BAND % ("", 6000) + "mat 4 2 90 200\n" * 6 + "echo MARK\n" + UP * 2, lambda r: len(stops(r)) == 2)
+run("EXIT ends the scan and the spectrum", BAND % ("", 1000) + "mat 3 3 90 1500\n" + P % 400, lambda r: r["on"] == 1 and off(r))
+run("23 cm spectrum, then PTT", SP + "mat 0 1 90 200\n" * 5 + "run 9000\nmat 2 2 90 1500\nmat 3 0 90 500\n" + P % 400, lambda r: r["on"] == 0 and "BKW 39=0776" in r["text"])
+run("MENU in the spectrum takes nothing along before a peak is chosen", SP + "run 5000\nmat 3 0 90 500\nmat 3 3 90 800\n" + P % 400, lambda r: r["on"] == 1 and off(r))
 run("GMRS in the VFO", B + VFO + keys("462550") + P % 400, lambda r: r["on"] == 1 and off(r))
 run("GMRS repeater input in the VFO", B + VFO + keys("467675") + P % 400, lambda r: r["on"] == 1 and off(r))
 run("next to a GMRS channel stays silent", B + VFO + keys("462570") + P % 400, lambda r: r["on"] == 0)

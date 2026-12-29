@@ -2,6 +2,17 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.13
+
+- **The spectrum scans the whole band, and then stops.** No signal stops it before the end. It says how far it is, and then how many peaks there are
+- **UP and DOWN go from peak to peak** of the finished picture and play them, from the last one on to the first. If a peak has gone silent, it waits
+  there until it comes back
+- **UP or DOWN held: a new scan of the whole band,** from its start. So do 2 and 5 for another band, and opening the spectrum
+- **6 and 9 go down to 0 dB,** instead of 7. At 0 dB every little peak counts
+- "SEARCH" is now called "SCAN"
+- Fixed: UP or DOWN pressed too early while a signal played left it at "SEARCH" for good
+- Tested in an emulator, not on a real radio yet
+
 ## v2.12
 
 - **Spectrum, 6 and 9:** the level a signal must have changes at once, by 3 dB for each press. The red line moves, and the number is at the top
@@ -9,7 +20,7 @@ Newest first. What the current version does as a whole is on the [front page](RE
 - **Spectrum, 2 and 5:** in another band it looks for a signal by itself, plays it, and keeps looking until there is one
 - **Spectrum, UP and DOWN held:** a new search. It leaves the signal that plays and goes on in that direction until it finds another one
 - While a signal plays, 6 and 9 also set how strong it has to stay
-- Tested in an emulator, not on a real radio yet
+- Tried on a real radio: the level works at once. The search could hang, and stopped at signals before the whole band was seen
 
 ## v2.11
 

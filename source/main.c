@@ -843,7 +843,8 @@ static void bootScreen(void)
 }
 
 /* ================= spectrum: always one whole band ================= */
-/* Measured in channel steps; each column shows the strongest step behind it */
+/* The band is scanned once, step by step, from its lower to its upper end, and then the picture stays. Each column shows the strongest
+ * step behind it. UP and DOWN go from peak to peak of this picture and listen there. Held, or in another band: a new scan */
 static bool specOn;
 typedef struct { char name[11]; u8 am, wide, raster; u16 step; u32 from, to; } Band;	/* raster: 2.5 kHz units, 0: the steps are the channels */
 static const Band bands[] = {
@@ -866,17 +867,15 @@ static const Band bands[] = {
 #define SPH 62
 #define lvl big.sec	/* 0.5 dB, one per column */
 #define spt ((u16 *)(big.sec + 160))	/* strongest step of the column */
+#define redAt (big.sec + 480)	/* the red line */
+#define seen (big.sec + 640)	/* the picture of the scan: lvl moves in the column that is listened to */
 #define FMR (bands[bandNo].wide == 2)
-static u8 bandNo = 4, specAm, specN, lvLo, lvHi, margin = 20, closeAt, dwell = 6, passNo, passes;
-static int specAt;	/* selected column */
-static int wish;	/* UP or DOWN pressed before there was a picture */
+static u8 bandNo = 4, specAm, specN, lvLo, lvHi, margin = 20, openLv, closeAt, dwell = 6;
+static int specAt;	/* selected column, -1: none yet */
+static int wish;	/* so many peaks to go on, up or down */
 static u16 specPts;
 static u32 specF;
-static bool held, listen, restart;
-/* Another band was chosen, or UP or DOWN was held: look for a signal in this direction, sweep after sweep, until there is one.
- * From this column on, -1: from the lower end; and not the signal in this one, which was just left */
-static int hunt, huntFrom, huntSkip;
-static u8 huntKey;	/* the key that is still held */
+static bool held, restart, sweeping, again;	/* a peak is selected; scan the band; it is being scanned; tune once more */
 static void cable(void);
 static bool fmStart(void);
 static void openPage(int p);
@@ -885,7 +884,6 @@ static void knob(void);
 static void light(void);
 
 static u32 specFreq(int i) { const Band *b = &bands[bandNo]; u32 f = b->from + (u32)i * b->step; return b->from == 46255000 && i >= 15 ? f + 46755000 - 46273750 : f; }
-#define redAt (big.sec + 480)	/* the red line, kept still during a sweep */
 static u8 level(void) { u16 v = rfRead(0x67) & 0x1FF; return v < 40 ? 0 : v > 295 ? 255 : v - 40; }
 static void tuneTo(u32 f) { rfFreq(f); rfWrite(0x30, 0); rfWrite(0x30, 0xBDF1); }
 /* The meter needs some milliseconds after every step before it shows the new frequency: see settle(). Then the average of two */
@@ -950,13 +948,11 @@ static u8 noise(int c)	/* around a column: the average of what is below the aver
 	}
 	return avg;
 }
-static void redLine(bool all)
+static void redLine(void)
 {
 	for (int c = 0; c < specN; c++) {
-		int v = noise(c) + margin, d;
-		if (v > 250) v = 250;
-		d = v - redAt[c];
-		if (all || d > 4 || d < -4) redAt[c] = v;
+		int v = noise(c) + margin;
+		redAt[c] = v > 250 ? 250 : v;
 		if (!(c & 15)) feed();
 	}
 }
@@ -964,6 +960,12 @@ static int specH(u8 v) { return v <= lvLo ? 0 : v >= lvHi ? SPH : (v - lvLo) * S
 static u16 heat(u32 v)	/* 0-63 */
 {
 	return v < 16 ? mix(0x0014, 0x05BF, v, 16) : v < 36 ? mix(0x05BF, 0x2EC9, v - 16, 20) : v < 50 ? mix(0x2EC9, 0xFFE0, v - 36, 14) : mix(0xFFE0, 0xF800, v - 50, 14);
+}
+static void specMark(int c, u16 color)	/* above a column; 0: none */
+{
+	int x = c * 160 / specN, w = (c + 1) * 160 / specN - x;
+	setBg(14, 114, T_UP);
+	if (color) fill(x, SPY - 3, w, 2, color); else box(x, SPY - 3, w, 2);
 }
 static void specBar(int c)
 {
@@ -976,33 +978,48 @@ static void specBar(int c)
 		for (int i = 0; i < w; i++) lcdPx(p);
 	}
 	lcdEnd();
-	u16 m = sel ? held ? GREEN : th[T_ACC] : 0;
-	if (sel) fill(x, SPY - 3, w, 2, m); else box(x, SPY - 3, w, 2);
+	specMark(c, sel ? held ? GREEN : th[T_ACC] : 0);
 }
 static void specBars(void) { for (int i = 0; i < specN; i++) { specBar(i); feed(); } }
-static const char *specSt = "";	/* what it is doing, at the top right */
+static char specSt[12];	/* what it is doing, at the top right */
 static u32 levelAt;	/* the level is shown there for a moment */
-static void specState(const char *s)
+static void specShow(const char *t, u16 color) { setBg(0, 14, T_ST); field(&FS, 90, 2, 66, t, color, true); }
+static void specState(const char *t) { str(specSt, t); if (!levelAt) specShow(specSt, GREEN); }
+static bool isPeak(int c)
 {
-	specSt = s;
-	levelAt = 0;
-	setBg(0, 14, T_ST);
-	field(&FS, 96, 2, 60, s, GREEN, true);
+	u8 v = seen[c];
+	return v >= redAt[c] && (!c || v >= seen[c - 1]) && (c == specN - 1 || v > seen[c + 1]);
 }
-static void specLevel(int d)	/* how far above the noise a signal has to be: the red line moves at once */
+static void specPeaks(void)	/* the scan is done: what is above the red line */
+{
+	char b[12];
+	int n = 0;
+	for (int c = 0; c < specN; c++) n += isPeak(c);
+	str(n ? num(b, n, 1) : b, n ? n == 1 ? " PEAK" : " PEAKS" : "NO PEAKS");
+	specState(b);
+}
+static void gate(void)	/* the selected peak is heard from just below the red line on, and until it is 5 dB below. Less if the line is near the noise */
+{
+	int l = redAt[specAt], o = l - (margin > 20 ? 4 : margin / 5), c = l - (margin > 20 ? 10 : margin / 2);
+	openLv = o < 0 ? 0 : o;
+	closeAt = c < 0 ? 0 : c;
+}
+static void specLevel(int d)	/* 6 and 9: how far above the noise a peak has to be. The red line moves at once */
 {
 	char b[8], *p = b;
-	if (margin + d < 14 || margin + d > 80) d = 0;
+	if (margin + d < 0) d = -margin;
+	if (margin + d > 80) d = 80 - margin;
 	margin += d;
-	if (passNo) {	/* else it comes with the end of the first sweep */
+	levelAt = ms | 1;
+	if (!sweeping) {	/* else it comes with the end of the scan */
 		for (int c = 0; c < specN; c++) { int v = redAt[c] + d; redAt[c] = v > 250 ? 250 : v; }
 		specBars();
+		if (held) gate(); else specPeaks();
 	}
-	if (held) closeAt = redAt[specAt] - 10;	/* and what is playing has to be that strong too */
-	*p++ = '+'; p = num(p, margin / 2, 1); str(p, " dB");
-	setBg(0, 14, T_ST);
-	field(&FS, 96, 2, 60, b, th[T_INK], true);
-	levelAt = ms | 1;
+	if (margin) *p++ = '+';
+	p = num(p, margin / 2, 1);
+	str(p, " dB");
+	specShow(b, th[T_INK]);
 }
 static void specRead(void)	/* the numbers below the picture */
 {
@@ -1015,17 +1032,9 @@ static void specRead(void)	/* the numbers below the picture */
 	int x = text(&FB, 4, 94, b, c, c);
 	text(&FM, x + 2, 98, t, c, c);
 	field(&FS, 126, 93, 30, specAm == 2 ? "AM" : bands[bandNo].wide ? "FM" : "NFM", th[T_ACC], true);
-	int d = dbm(lvl[specAt] + 40);
-	p = b; *p++ = '-'; num(p, -d, 1);
+	b[0] = 0;
+	if (specAt >= 0) { p = b; *p++ = '-'; num(p, -dbm(lvl[specAt] + 40), 1); }
 	field(&FS, 126, 103, 30, b, th[T_INK], true);
-}
-static void specPick(int c)
-{
-	int o = specAt;
-	specAt = c;
-	specF = specFreq(spt[c]);
-	specBar(o);
-	specBar(c);
 }
 static void specTune(void) { mute(); rfWrite(0x7E, 0xB03E); rfPins(specF < 30000000 ? 0x22 : 0x12); rfWrite(0x43, bands[bandNo].wide ? 0x3028 : 0x3048); }
 static void specFrame(int x)	/* all but the picture itself */
@@ -1044,72 +1053,81 @@ static void specFrame(int x)	/* all but the picture itself */
 static void specStart(void)
 {
 	const Band *d = &bands[bandNo];
-	restart = held = listen = false;
+	restart = held = again = false;
 	specAm = d->am;
 	specPts = d->from == 46255000 ? 30 : (d->to - d->from) / d->step + 1;
 	specN = specPts < 160 ? specPts : 160;
-	for (int i = 0; i < specN; i++) { spt[i] = (u32)i * specPts / specN; lvl[i] = redAt[i] = 0; }
+	memset(big.sec, 0, 800);	/* lvl, spt, redAt, seen */
 	lvLo = 40; lvHi = 130;
-	passNo = wish = 0;
-	specAt = 0;
+	wish = 0;
+	specAt = -1;
 	specF = d->from;
 	specTune();
 	banded(specFrame, 0, 0, 128);
-	specState(hunt ? "SEARCH" : "");
+	specState("SCAN");
 	settle();
-	passes = specPts > 160 ? 1 + (u32)specPts * ((falls ? 5 : dwell) + 1) / 3000 : 1;	/* wide bands: a part of the steps in each sweep */
 }
 static bool specBreak(void)	/* true: stop what you are doing */
 {
-	if (levelAt && ms - levelAt > 1500) specState(specSt);
+	if (levelAt && ms - levelAt > 1500) { levelAt = 0; specShow(specSt, GREEN); }
 	saveTask();
 	cable();
 	keys();
 	if (specOn) knob();
-	return !specOn || restart || listen;
+	return !specOn || restart;
 }
-static bool isSignal(int c)	/* not just a peak of the noise: it has to stay */
+static void specScale(void)	/* the red line and the height of the picture */
 {
-	u8 min = redAt[c];
-	u32 f = specFreq(spt[c]), sum = 0;
-	int i;
-	for (i = 0; i < 8; i++) { u8 v = measure(f); sum += v; if (v + 12 < min) break; }
-	if (i == 8 && sum / 8 + 4 >= min) { closeAt = min - 10; return true; }	/* 5 dB less keeps it open */
-	lvl[c] = sum / (i == 8 ? 8 : i + 1);
-	specBar(c);
-	return false;
+	int top = 0, lo, hi;
+	for (int i = 0; i < specN; i++) if (lvl[i] > top) top = lvl[i];
+	redLine();
+	lo = noise(specN / 2) - 8;
+	if (lo < 0) lo = 0;
+	hi = top + 8 < lo + 80 ? lo + 80 : top + 8;
+	lvLo = lo;
+	lvHi = hi > 255 ? 255 : hi;
+	specBars();
 }
-static void nextSignal(int way)
+static void specScan(void)	/* the whole band, once. A signal doesn't stop it */
 {
-	int c = hunt ? huntFrom : specAt;
-	if (!hunt && passNo <= (specPts > 160 ? passes : 0)) { wish = way; specState("SEARCH"); return; }
-	mute();
-	if (!hunt) specState("SEARCH");
-	for (int n = 0; n < specN; n++) {
-		if (keyNow == KNONE) huntKey = KNONE;
-		else if (keyNow != huntKey) { if (!hunt) specState(""); listen = held; return; }	/* another key: stop looking */
-		c = (c + specN + way) % specN;
-		if (hunt && c >= huntSkip - 1 && c <= huntSkip + 1) continue;
-		if (lvl[c] >= redAt[c] && (!c || lvl[c] >= lvl[c - 1]) && (c == specN - 1 || lvl[c] > lvl[c + 1]) && isSignal(c)) {
-			specPick(c);
-			held = listen = true;
-			hunt = 0;
-			return;
+	u32 at = 0;
+	specStart();
+	sweeping = true;
+	for (int pass = 0; pass < 2; pass++) {	/* a quick look at one step of each column shows where the noise is. Then all steps */
+		for (int c = 0; c < specN; c++) {
+			int i = (u32)c * specPts / specN, to = pass ? (int)((u32)(c + 1) * specPts / specN) : i + 1, peak = -1, best = i;
+			if (pass) {
+				if (c) specMark(c - 1, 0);
+				specMark(c, th[T_ACC]);
+				if (ms - at > 120) {
+					char b[12];
+					at = ms;
+					specF = specFreq(i);
+					specRead();
+					str(num(str(b, "SCAN "), c * 100 / specN, 1), "%");
+					specState(b);
+				}
+			}
+			for (; i < to; i++) {
+				u32 f = specFreq(i);
+				u8 v = look(c, f);
+				if (pass && v >= redAt[c]) { u8 w = measure(f); if (w < v) v = w; }	/* not just a click: it has to be there twice */
+				if (v > peak) { peak = v; best = i; }
+				if (specBreak()) { sweeping = false; return; }
+			}
+			lvl[c] = peak;
+			spt[c] = best;
+			specBar(c);
 		}
+		specScale();
 	}
-	if (!hunt) specState("NONE");
-	listen = held;
-}
-static void specHunt(int way)	/* UP or DOWN held: on to another signal, however long it takes */
-{
-	held = false;
-	hunt = way;
-	huntFrom = huntSkip = specAt;
-	huntKey = keyNow;
-	specBar(specAt);
+	memcpy(seen, lvl, specN);
+	sweeping = false;
+	specMark(specN - 1, 0);
+	specF = bands[bandNo].to;
 	specRead();
-	specState("SEARCH");
-	if (passNo) nextSignal(way);
+	specPeaks();
+	wish = wish > 0 ? 1 : wish < 0 ? -1 : 0;	/* UP or DOWN pressed meanwhile: now */
 }
 static void center(void)	/* the steps can lie beside a signal: find its middle */
 {
@@ -1126,91 +1144,69 @@ static Chan specChan(void) { return (Chan){ specF, specF, 0xFFFF, 0xFFFF, bands[
 static void listenTo(void)
 {
 	int quiet = 0, s = set.side, n = 0;
-	listen = false;
+	again = false;
 	if (FMR) {
 		set.fm = specF / 10000;
 		if (!fmStart()) { held = false; specState("NO CHIP"); return; }
 		light();
 		specState("LISTEN");
 		specRead();
-		while (!specBreak() && held && quiet < 50) { wait(10); quiet = fmRead(11) >> 9 < 12 ? quiet + 1 : 0; }
+		while (!specBreak() && held && !wish && quiet < 50) { wait(10); quiet = fmRead(11) >> 9 < 12 ? quiet + 1 : 0; }
 		fmStop();
-		if (!specOn || txOn) return;
-		specTune();
-		specState(held ? "HOLD" : hunt ? "SEARCH" : "");
-		return;
-	}
-	cur[s] = specChan();
-	rfRx(s);
-	wait(20);
-	audioOn();
-	light();
-	specState("LISTEN");
-	specRead();
-	while (!specBreak() && held && quiet < 50) {	/* half a second of nothing ends it */
-		wait(10);
-		u8 v = level();
-		quiet = v < closeAt ? quiet + 1 : 0;
-		if (++n == 16) { n = 0; lvl[specAt] = v; specBar(specAt); specRead(); }
+	} else {
+		cur[s] = specChan();
+		rfRx(s);
+		wait(20);
+		audioOn();
+		light();
+		specState("LISTEN");
+		specRead();
+		while (!specBreak() && held && !wish && !again && quiet < 50) {	/* half a second of nothing ends it */
+			wait(10);
+			u8 v = level();
+			quiet = v < closeAt ? quiet + 1 : 0;
+			if (++n == 16) { n = 0; lvl[specAt] = v; specBar(specAt); specRead(); }
+		}
 	}
 	if (!specOn || txOn) return;
 	specTune();
 	rxOpen = false;
-	specState(held ? "HOLD" : hunt ? "SEARCH" : "");
+	if (restart || wish) return;
+	if (held) specState("HOLD"); else specPeaks();
 }
-static void specDone(int c, int v, u16 best, bool first)
+static bool specNext(int way)	/* to the next peak of the picture, from the last one to the first */
 {
-	int d = v - lvl[c];
-	lvl[c] = first ? v : d > 10 || d < -20 ? lvl[c] + d * 3 / 4 : lvl[c] + d / 3;	/* a signal shows at once, the noise stays calm */
-	if (!held || c != specAt) spt[c] = best;
-	specBar(c);
+	int o = specAt, c = o < 0 && way < 0 ? specN : o;
+	for (int n = 0; n < specN; n++) {
+		c = (c + specN + way) % specN;
+		if (!isPeak(c)) continue;
+		specAt = c;
+		specF = specFreq(spt[c]);
+		held = true;
+		if (o >= 0) { lvl[o] = seen[o]; specBar(o); }
+		specBar(c);
+		specRead();
+		gate();
+		return true;
+	}
+	return false;
 }
-static bool specStep(void)	/* keys, and a held signal; true: leave the sweep */
+static void specTask(void)	/* called again and again while the spectrum is open */
 {
-	static u8 n;
-	if (specBreak() || (held && !(++n & 63) && measure(specF) >= closeAt + 6 && measure(specF) >= closeAt + 6)) {	/* there it is again */
-		if (!specOn || restart) return true;
-		if (!listen) listenTo();
-		while (listen && specOn && !restart) { center(); listenTo(); }
-	}
-	return !specOn || restart;
-}
-static void specSweep(void)
-{
-	int top = 0;
-	if (restart) specStart();
-	bool first = !passNo;
-	for (int c = 0; c < specN; c++) {
-		int from = (u32)c * specPts / specN, to = (u32)(c + 1) * specPts / specN, best = spt[c];
-		if (best < from || best >= to) best = from;
-		u8 peak = look(c, specFreq(best));	/* the strongest one so far, in every sweep */
-		if (specStep()) return;
-		for (int i = from + passNo % passes; i < to && (specPts <= 160 || !first); i += passes) {
-			if (i == best) continue;
-			u8 v = look(c, specFreq(i));
-			if (v > peak + 2) { peak = v; best = i; }
-			if (specStep()) return;
-		}
-		specDone(c, peak, best, first);
-	}
-	if (++passNo == 240) passNo = 120;
-	for (int i = 0; i < specN; i++) if (lvl[i] > lvl[top]) top = i;
-	redLine(first);
-	int lo = noise(specN / 2) - 8, hi = lvl[top] + 8;	/* the scale moves only when it has to */
-	if (lo < 0) lo = 0;
-	if (hi < lo + 80) hi = lo + 80;
-	if (hi > 255) hi = 255;
-	if (first || lo > lvLo + 8 || lo < lvLo - 8) lvLo = lo;
-	if (first || hi > lvHi || hi < lvHi - 16 || lvHi < lvLo + 60) lvHi = hi;
-	if (!held && (first || lvl[top] > lvl[specAt] + 6)) specAt = top;
-	if (!held) { specF = specFreq(spt[specAt]); specRead(); }
-	specBars();
-	if (hunt || (wish && passNo > (specPts > 160 ? passes : 0))) {
-		int w = hunt ? hunt : wish;
-		wish = 0;
-		nextSignal(w);
-		while (listen && specOn && !restart) { center(); listenTo(); }
-	}
+	static u32 at;
+	if (restart) { specScan(); return; }
+	if (specBreak()) return;
+	bool go = wish;
+	for (int way = wish > 0 ? 1 : -1; wish; wish -= way) if (!specNext(way)) { wish = 0; specPeaks(); return; }
+	if (!held || (!go && !again && ms - at < (FMR ? 2000 : 100))) { wait(5); return; }
+	if (go) specState("HOLD");
+	u8 v = measure(specF);
+	if (v >= openLv && measure(specF) >= openLv) {	/* it is there, or there again */
+		if (go) center();
+		listenTo();
+	} else if (v != lvl[specAt]) { lvl[specAt] = v; specBar(specAt); specRead(); }
+	again = false;
+	at = ms;
 }
 static void specOpen(void)
 {
@@ -1223,24 +1219,21 @@ static void specOpen(void)
 	rfRx(s);
 	mute();
 	specOn = restart = true;
-	hunt = 0;
 }
-static void specBand(void) { restart = true; hunt = 1; huntFrom = -1; huntSkip = -9; }	/* it looks for a signal by itself */
 static void specKey(int k)
 {
 	int s = set.side;
-	if (hunt && k != K6 && k != K9 && k != K3) { hunt = 0; specState(""); }
-	huntKey = KNONE;
 	switch (k) {
-	case KUP: nextSignal(1); return;
-	case KDOWN: nextSignal(-1); return;
-	case K2: bandNo = (bandNo + 1) % NBAND; specBand(); return;
-	case K5: bandNo = (bandNo + NBAND - 1) % NBAND; specBand(); return;
+	case KUP: wish++; return;
+	case KDOWN: wish--; return;
+	case K2: bandNo = (bandNo + 1) % NBAND; restart = true; return;
+	case K5: bandNo = (bandNo + NBAND - 1) % NBAND; restart = true; return;
 	case K6: specLevel(6); return;	/* 3 dB */
 	case K9: specLevel(-6); return;
-	case K3: specAm = specAm == 2 ? 1 : 2; listen = held; specRead(); return;
-	case K7: held = false; specState(""); specRead(); return;
+	case K3: specAm = specAm == 2 ? 1 : 2; again = held; specRead(); return;
+	case K7: if (held) { held = false; specBar(specAt); specRead(); specPeaks(); } return;	/* silence */
 	case KMENU:	/* take it along */
+		if (specAt < 0) { specState("UP/DOWN"); return; }	/* nothing is selected yet */
 		if (FMR) { specOn = false; fmStop(); set.fm = specF / 10000; loadSide(s); rfRx(s); openPage(P_FM); touchSet(); return; }
 		set.vfo[s] = specChan();
 		if ((specAm == 2) == (specF >= 10800000 && specF < 13700000)) set.vfo[s].am = 0;
@@ -2964,7 +2957,7 @@ static void keys(void)
 	}
 	if (txOn && !voxTx && keyNow == KNONE) txEnd();
 	if (done || ms - heldAt <= 700) return;
-	if ((down == KUP || down == KDOWN) && specOn) { done = true; light(); if (!locked) { beep(1500, 40); specHunt(down == KUP ? 1 : -1); } return; }
+	if ((down == KUP || down == KDOWN) && specOn) { done = true; light(); if (!locked) { beep(1500, 40); restart = true; } return; }	/* a new scan */
 	if ((down == KUP || down == KDOWN) && page == P_FM && !menuOn) { done = true; light(); if (!locked) { fmSeek(down == KUP ? 1 : -1); touchSet(); } return; }
 	if (down == KUP || down == KDOWN) { heldAt = ms - 600; light(); if (!locked) { if (menuOn) menuKey(down); else if (page) pageKey(down); else stepKey(down == KUP ? 1 : -1); } return; }
 	done = true;
@@ -3311,7 +3304,7 @@ int main(void)
 	for (;;) {
 		feed();
 		cable();
-		if (specOn) { keys(); if (specOn) { specSweep(); if (specOn && ms - keyAt > 600000) specKey(KEXIT); } continue; }
+		if (specOn) { keys(); if (specOn) { specTask(); if (specOn && ms - keyAt > 600000) specKey(KEXIT); } continue; }
 		keys();
 		for (int i = 0; i < 8; i++) knob();
 		voxTask();

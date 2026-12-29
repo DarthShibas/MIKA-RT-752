@@ -23,7 +23,7 @@ SCENES = {
     "weather": (SIDE2, WAIT + UP * 2, 0), "weather with a signal": ("sig 16255000 150 0\n" + SIDE2, "sig 0 0 0\nrun 1500\nsig 16255000 150 0\nrun 1500\n", 0), "alert only": (SIDE2, STAR + "run 1500\n", 0),
     "copy frequency, waiting": (hold("4"), WAIT, 0), "copy frequency, found": (hold("4"), "copy 14652000 1000\nrun 4000\n", 0), "DTMF code": ("mat 3 3 900 900\n", keys("123") + DOWN, 0), "channel name": (MENU + keys("11") + MENU, keys("223") + UP + DOWN, 0),
     "FM radio with RDS": ("fmst 983\nrds 93ed ROCK_98 A_song_with_a_long_title_by_somebody\n" + hold("0") + keys("983"), "run 9000\n", 60), "FM radio, going through stations": ("fmst 983\nfmst 1011\n" + hold("0") + keys("983"), UP * 3 + HASH + "run 1500\n", 0),
-    "spectrum": ("settle 4\nalso 14652000 170\nmat 5 3 900 9000\n", "run 6000\n", 1500), "spectrum, listening": ("settle 4\nalso 14652000 170\nmat 5 3 900 9000\n" + UP, "run 4000\n", 300), "spectrum, another band": ("settle 4\nmat 5 3 900 9000\n", "mat 0 1 90 3000\n", 300),
+    "spectrum after the scan": ("settle 4\nalso 14652000 170\nmat 5 3 900 9000\n", "run 6000\n", 0), "spectrum, listening": ("settle 4\nalso 14652000 170\nmat 5 3 900 9000\n" + UP, "run 4000\n", 300), "spectrum, scanning another band": ("settle 4\nmat 5 3 900 9000\n", "mat 0 1 90 6000\n", 15000), "spectrum, the level": ("settle 4\nalso 14652000 170\nmat 5 3 900 9000\n", "mat 0 2 90 250\n" * 3 + "mat 4 2 90 250\n" * 3 + "run 2500\n", 0),
     "light off and on": (MENU + keys("27") + MENU + UP * 3 + MENU + "mat 3 3 1500 300\n", "run 7000\n" + UP + "run 1000\n", 0), "another theme": ("", MENU + keys("25") + MENU + DOWN * 4 + EXIT, 0)}
 for name, (there, watch, fine) in SCENES.items():
     if len(sys.argv) > 3 and not re.search(sys.argv[3], name): continue
