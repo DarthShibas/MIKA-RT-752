@@ -11,7 +11,7 @@ Newest first. What the current version does as a whole is on the [front page](RE
 - **6 and 9 go down to 0 dB,** instead of 7. At 0 dB every little peak counts
 - "SEARCH" is now called "SCAN"
 - Fixed: UP or DOWN pressed too early while a signal played left it at "SEARCH" for good
-- Tested in an emulator, not on a real radio yet
+- Works on a real radio
 
 ## v2.12
 
