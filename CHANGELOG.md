@@ -7,6 +7,7 @@ Newest first. What the current version does as a whole is on the [front page](RE
 - **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two
 - All other powers are as before
 - Runs on a real radio, and Low on 70 cm measured 1.17 W there
+- VOX, which has been there since v1.4, is confirmed on a real radio too
 
 ## v2.10
 

@@ -6,10 +6,10 @@ Free, open-source firmware for the Radtel RT-752, written from scratch. Independ
 
 **This is a personal project.** Anyone is welcome to use it, at their own risk.
 
-> **How far it is tested.** v2.11 runs on one real radio. Receiving, transmitting on 2 m, 1.25 m and 70 cm, FM radio, RDS, scan, the
+> **How far it is tested.** v2.11 runs on one real radio. Receiving, transmitting on 2 m, 1.25 m and 70 cm, VOX, FM radio, RDS, scan, the
 > themes, the zone for each side, the menu, the recorder, the vibration, and reading and writing were tried there one by one, and the power
-> was measured; VOX wasn't tried. Every version is tested in an emulator too. Make the full backup first: it brings the old firmware back.
-> Try receiving first, then transmit briefly on low power into a dummy load or a good antenna.
+> was measured. Every version is tested in an emulator too. Make the full backup first: it brings the old firmware back. Try receiving
+> first, then transmit briefly on low power into a dummy load or a good antenna.
 
 ![Start picture, main screen with a zone on A and on B, receiving, channel list, the menu with its groups, settings and choices, spectrum, weather radio, FM radio and key list](images/screens.png)
 
@@ -61,6 +61,7 @@ on the radio are copied into the new list when MIKA first starts: 1-250 were sid
 - **Low on 70 cm is about 1 W.** It measured 2.95 W with v2.9 and 0.59 W with v2.10. The new level lies between those two
 - All other powers are as before
 - Runs on a real radio, and Low on 70 cm measured 1.17 W there
+- VOX, which has been there since v1.4, is confirmed on a real radio too
 
 All versions are in [CHANGELOG.md](CHANGELOG.md).
 
