@@ -265,12 +265,13 @@ static bool isAm(const Chan *k) { return k->am == 2 || (!k->am && k->rx >= 10800
 /* FCC 95.1767: the channels between the main ones are for 5 watts at 462 MHz and for half a watt, narrow, at 467 MHz */
 static bool between(u32 f) { return gmrs(f) && (f - 46255000) % 2500; }
 static u8 txPower(const Chan *k) { return !between(k->tx) ? k->pwr : k->tx > 46700000 ? 3 : k->pwr ? 1 : 0; }	/* 0 low, 1 medium, 2 high, 3 half a watt */
-/* The same on every MIKA and KITSUNE radio: low 1 W, medium half of high, high all the radio has.
- * The factory's low and mid measured 1.83 and 5.35 W on 2 m (drive 100 and 160), 1.28 and 4.71 W on 70 cm: so much of them,
- * in 200ths. High made 11.5 and 8.5 W. On 1.25 m the radio hasn't got a watt, and they stay as they are */
+/* The same on every MIKA and KITSUNE radio: low 1 W, medium half of high, high all the radio has. Low and medium are so much of
+ * the factory's own levels, in 200ths. Measured with v2.9: on 2 m 1.1 W with 170, 6.95 W with 207, and high 12.5 W; on 70 cm 2.95 W
+ * with 192, 6.65 W with 193, and high 10.92 W. 132 for low on 70 cm comes from these. On 1.25 m the radio hasn't got a watt, and they
+ * stay as they are */
 static u8 txDrive(const Chan *k)
 {
-	static const u8 part[2][2] = { { 170, 207 }, { 192, 193 } };
+	static const u8 part[2][2] = { { 170, 207 }, { 132, 193 } };
 	u8 p = txPower(k), v = pwrCal[p];
 	return p > 1 || (k->tx > 17400000 && k->tx < 30000000) ? v : v * part[k->tx > 30000000][p] / 200;
 }
@@ -333,7 +334,7 @@ static void rfInit(void)
 		u8 v = b[33];
 		pwrCal[l] = v < 20 || v > 220 ? def[l] : v;
 	}
-	pwrCal[3] = pwrCal[0] * 25 / 32;	/* measured: 1.28 W with low's 100, 0.11 W with 62. This is 78, for about 0.4 W */
+	pwrCal[3] = pwrCal[0] / 2;	/* always below low on 70 cm, which is about 1 W */
 }
 static void rfMic(void) { static const u8 g[] = { 8, 12, 16, 22, 28 }; rfWrite(0x7D, 0xE900 | g[set.v[S_MIC]]); }	/* half dB; 16 is the factory's */
 static const Chan *cc(int s)	/* what this side listens to: with reverse, where the others transmit to the repeater */

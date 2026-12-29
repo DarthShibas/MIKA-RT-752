@@ -2,6 +2,13 @@
 
 Newest first. What the current version does as a whole is on the [front page](README.md).
 
+## v2.10
+
+- **Low on 70 cm is about 1 W,** as on 2 m. It measured 2.95 W with v2.9. The new level is calculated from that measurement
+- **GMRS channels 8 to 14 transmit with less power too,** so that they stay below Low and within the half watt they are allowed
+- Medium and High, and everything on 2 m and 1.25 m, are as before
+- Tested in an emulator. The new levels haven't been measured yet
+
 ## v2.9
 
 - **Vibrates at every stop of the scan,** and for every other channel a signal comes in on. Before, five seconds had to pass without any signal,
